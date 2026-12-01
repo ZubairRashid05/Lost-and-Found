@@ -31,15 +31,86 @@ class _InboxState extends State<Inbox> {
     }
 
     try {
+      final adminUserId = await UserService.getAdminUserId();
       final rows = await _supabase
           .from('conversations')
           .select('id, product_id, user_one, user_two, created_at, updated_at')
           .or('user_one.eq.${user.id},user_two.eq.${user.id}')
           .order('updated_at', ascending: false);
 
+      final conversations = List<Map<String, dynamic>>.from(rows);
+      final conversationIds = conversations
+          .map((conversation) => conversation['id'] as String)
+          .toList();
+      final productIds = conversations
+          .map((conversation) => conversation['product_id'] as String?)
+          .whereType<String>()
+          .toSet()
+          .toList();
+
+      final productNames = <String, String>{};
+      if (productIds.isNotEmpty) {
+        final products = await _supabase
+            .from('products')
+            .select('id, name')
+            .inFilter('id', productIds);
+        for (final product in products) {
+          productNames[product['id'] as String] =
+              product['name'] as String? ?? 'Unnamed item';
+        }
+      }
+
+      final latestMessages = <String, Map<String, dynamic>>{};
+      if (conversationIds.isNotEmpty) {
+        final messages = await _supabase
+            .from('messages')
+            .select('conversation_id, sender_id, created_at')
+            .inFilter('conversation_id', conversationIds)
+            .order('created_at', ascending: false);
+        for (final message in messages) {
+          final conversationId = message['conversation_id'] as String;
+          latestMessages.putIfAbsent(
+            conversationId,
+            () => Map<String, dynamic>.from(message),
+          );
+        }
+      }
+
+      final senderIds = latestMessages.values
+          .map((message) => message['sender_id'] as String?)
+          .whereType<String>()
+          .toSet()
+          .toList();
+      final senderNames = <String, String>{};
+      if (senderIds.isNotEmpty) {
+        final senders = await _supabase
+            .from('users')
+            .select('id, username')
+            .inFilter('id', senderIds);
+        for (final sender in senders) {
+          senderNames[sender['id'] as String] =
+              sender['username'] as String? ?? 'Unknown user';
+        }
+      }
+
+      for (final conversation in conversations) {
+        final conversationId = conversation['id'] as String;
+        final productId = conversation['product_id'] as String?;
+        final latestMessage = latestMessages[conversationId];
+        final senderId = latestMessage?['sender_id'] as String?;
+        conversation['product_name'] = productId == null
+            ? 'Conversation'
+            : productNames[productId] ?? 'Deleted product';
+        conversation['sender_name'] = senderId == null
+            ? 'No messages yet'
+            : senderNames[senderId] ?? 'Unknown user';
+        conversation['is_admin_message'] =
+            senderId != null && senderId == adminUserId;
+      }
+
       if (!mounted) return;
       setState(() {
-        _conversations = List<Map<String, dynamic>>.from(rows);
+        _conversations = conversations;
         _isLoading = false;
       });
     } catch (error) {
@@ -106,18 +177,47 @@ class _InboxState extends State<Inbox> {
                       itemBuilder: (context, index) {
                         final conversation = _conversations[index];
                         final otherUserId = _otherUserId(conversation, user.id);
+                        final isAdminMessage =
+                            conversation['is_admin_message'] == true;
 
                         return Card(
+                          shape: isAdminMessage
+                              ? RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  side: BorderSide(
+                                    color: Colors.amber.shade700,
+                                    width: 1.2,
+                                  ),
+                                )
+                              : null,
                           child: ListTile(
-                            leading: const CircleAvatar(
-                              child: Icon(Icons.person),
+                            leading: CircleAvatar(
+                              backgroundColor: isAdminMessage
+                                  ? Colors.amber.shade100
+                                  : null,
+                              child: Icon(
+                                isAdminMessage
+                                    ? Icons.admin_panel_settings
+                                    : Icons.person,
+                                color: isAdminMessage
+                                    ? Colors.amber.shade900
+                                    : null,
+                              ),
                             ),
-                            title: const Text(
-                              'Conversation',
-                              style: TextStyle(fontWeight: FontWeight.bold),
+                            title: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  conversation['product_name'] as String? ??
+                                      'Conversation',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
                             ),
                             subtitle: Text(
-                              'User: ${otherUserId.substring(0, 8)}…',
+                              'Sent by ${conversation['sender_name'] as String? ?? 'Unknown user'}',
                             ),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () {

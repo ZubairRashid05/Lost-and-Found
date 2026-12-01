@@ -18,6 +18,15 @@ class ProductService {
     return rows.map<Product>(_fromMap).toList();
   }
 
+  static Future<List<Product>> getAllProducts() async {
+    final rows = await _supabase
+        .from('products')
+        .select(_columns)
+        .order('created_at', ascending: false);
+
+    return rows.map<Product>(_fromMap).toList();
+  }
+
   static Future<List<Product>> getCurrentUserProducts() async {
     final user = UserService.currentUser;
     if (user == null) return [];
@@ -55,6 +64,25 @@ class ProductService {
         'The product was not updated. Check the products update policy.',
       );
     }
+  }
+
+  static Future<void> updateProductAsAdmin(
+    String productId,
+    Map<String, dynamic> product,
+  ) async {
+    final updatedRows = await _supabase
+        .from('products')
+        .update(product)
+        .eq('id', productId)
+        .select('id');
+
+    if (updatedRows.isEmpty) {
+      throw StateError('The product could not be updated.');
+    }
+  }
+
+  static Future<void> deleteProductAsAdmin(String productId) async {
+    await _supabase.from('products').delete().eq('id', productId);
   }
 
   static Product _fromMap(Map<String, dynamic> row) {

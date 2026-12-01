@@ -155,29 +155,33 @@ class _Profile extends State<Profile> {
                                 top: 8,
                                 right: 8,
                                 child: ElevatedButton(
-                                  onPressed: () async {
-                                    final didUpdate =
-                                        await Navigator.push<bool>(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) =>
-                                                Request(productToEdit: x),
-                                          ),
-                                        );
+                                  onPressed: x.isFound
+                                      ? null
+                                      : () async {
+                                          final didUpdate =
+                                              await Navigator.push<bool>(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (_) =>
+                                                      Request(productToEdit: x),
+                                                ),
+                                              );
 
-                                    if (didUpdate == true && mounted) {
-                                      await loadData();
-                                    }
-                                  },
+                                          if (didUpdate == true && mounted) {
+                                            await loadData();
+                                          }
+                                        },
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.green,
+                                    backgroundColor: x.isFound
+                                        ? Colors.grey
+                                        : Colors.green,
                                     padding: const EdgeInsets.symmetric(
                                       vertical: 5,
                                     ),
                                   ),
-                                  child: const Text(
-                                    "Edit",
-                                    style: TextStyle(color: Colors.white),
+                                  child: Text(
+                                    x.isFound ? "Found" : "Edit",
+                                    style: const TextStyle(color: Colors.white),
                                   ),
                                 ),
                               ),

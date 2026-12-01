@@ -1,11 +1,22 @@
 import 'package:flutter/foundation.dart';
 import 'package:lost_and_found/model/user.dart';
+import 'package:lost_and_found/services/chat_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class UserService {
   static final _supabase = Supabase.instance.client;
+  static Future<String?>? _adminUserIdFuture;
 
   static User? get authUser => _supabase.auth.currentUser;
+
+  static bool get isAdmin {
+    final user = authUser;
+    final email = user?.email?.trim().toLowerCase();
+    final username = user?.userMetadata?['username'] as String?;
+
+    return email == 'admin@gmail.com' &&
+        username?.trim().toLowerCase() == 'admin';
+  }
 
   static UserProfile? get currentUser {
     final user = authUser;
@@ -20,10 +31,30 @@ class UserService {
 
   static Session? get currentSession => _supabase.auth.currentSession;
 
+  static Future<String?> getAdminUserId() {
+    return _adminUserIdFuture ??= _loadAdminUserId();
+  }
+
+  static Future<String?> _loadAdminUserId() async {
+    try {
+      final rows = await _supabase
+          .from('users')
+          .select('id')
+          .eq('email', 'admin@gmail.com')
+          .eq('username', 'admin');
+
+      if (rows.isEmpty) return null;
+      return rows.first['id'] as String;
+    } catch (error) {
+      debugPrint('Could not load admin profiles: $error');
+      return null;
+    }
+  }
+
   static Future<List<UserProfile>> getAllUsers() async {
     final rows = await _supabase
         .from('users')
-        .select('id, username, email')
+        .select('id, username, email, is_suspended')
         .order('username');
 
     return rows
@@ -39,7 +70,7 @@ class UserService {
     try {
       final row = await _supabase
           .from('users')
-          .select('id, username, email')
+          .select('id, username, email, is_suspended')
           .eq('id', userId.trim())
           .maybeSingle();
 
@@ -56,6 +87,26 @@ class UserService {
       debugPrintStack(stackTrace: stackTrace);
       return null;
     }
+  }
+
+  static Future<void> setUserSuspended(String userId, bool suspended) async {
+    await _supabase
+        .from('users')
+        .update({'is_suspended': suspended})
+        .eq('id', userId);
+  }
+
+  static Future<bool> isCurrentUserSuspended() async {
+    final user = authUser;
+    if (user == null) return false;
+
+    final row = await _supabase
+        .from('users')
+        .select('is_suspended')
+        .eq('id', user.id)
+        .maybeSingle();
+
+    return row?['is_suspended'] as bool? ?? false;
   }
 
   static Future<void> updateUsername(String username) async {
@@ -86,5 +137,9 @@ class UserService {
     );
   }
 
-  static Future<void> signOut() => _supabase.auth.signOut();
+  static Future<void> signOut() async {
+    await _supabase.auth.signOut();
+    _adminUserIdFuture = null;
+    await ChatService.clear();
+  }
 }

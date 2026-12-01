@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lost_and_found/services/user_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 // Title font style for login and signup pages.
@@ -127,6 +128,11 @@ class _LoginPageState extends State<LoginPage> {
 
     try {
       await supabase.auth.signInWithPassword(email: email, password: password);
+
+      if (await UserService.isCurrentUserSuspended()) {
+        await supabase.auth.signOut();
+        throw const AuthException('This account has been suspended.');
+      }
 
       if (!mounted) return;
       Navigator.pushNamedAndRemoveUntil(context, '/homepage', (route) => false);
