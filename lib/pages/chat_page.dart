@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lost_and_found/model/user.dart';
+import 'package:lost_and_found/services/chat_service.dart';
 import 'package:lost_and_found/services/user_service.dart';
 import 'package:lost_and_found/widgets/text_message.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -27,6 +28,8 @@ class _ChatPageState extends State<ChatPage> {
   final _supabase = Supabase.instance.client;
   final _messageController = TextEditingController();
   String? _conversationId;
+  Stream<List<Map<String, dynamic>>>? _messagesStream;
+  late final Future<String?> _adminUserIdFuture;
   bool _isSending = false;
   UserProfile? _otherUser;
 
@@ -34,6 +37,10 @@ class _ChatPageState extends State<ChatPage> {
   void initState() {
     super.initState();
     _conversationId = widget.conversationId;
+    _messagesStream = _conversationId == null
+        ? null
+        : ChatService.watch(_conversationId!);
+    _adminUserIdFuture = UserService.getAdminUserId();
     _loadOtherUser();
   }
 
@@ -45,17 +52,6 @@ class _ChatPageState extends State<ChatPage> {
     setState(() {
       _otherUser = user;
     });
-  }
-
-  Stream<List<Map<String, dynamic>>>? get _messagesStream {
-    final conversationId = _conversationId;
-    if (conversationId == null) return null;
-
-    return _supabase
-        .from('messages')
-        .stream(primaryKey: ['id'])
-        .eq('conversation_id', conversationId)
-        .order('created_at', ascending: true);
   }
 
   Future<String> _createConversation(String currentUserId) async {
@@ -107,6 +103,7 @@ class _ChatPageState extends State<ChatPage> {
 
     final conversationId = await _createConversation(currentUserId);
     _conversationId = conversationId;
+    _messagesStream = ChatService.watch(conversationId);
     return conversationId;
   }
 
@@ -197,80 +194,133 @@ class _ChatPageState extends State<ChatPage> {
   @override
   Widget build(BuildContext context) {
     final currentUserId = UserService.currentUser?.id;
-    final messagesStream = _messagesStream;
-
     return Scaffold(
-      appBar: AppBar(title: Text(_otherUser?.username ?? 'Unknown user')),
+      appBar: AppBar(title: Text(_otherUser?.username ?? 'Loading...')),
       body: Column(
         children: [
           // Text(_otherUser!.username),
           Expanded(
-            child: messagesStream == null
+            child: _messagesStream == null
                 ? const Center(child: Text('Start the conversation.'))
-                : StreamBuilder<List<Map<String, dynamic>>>(
-                    stream: messagesStream,
-                    builder: (context, snapshot) {
-                      if (snapshot.hasError) {
-                        return const Center(
-                          child: Text('Could not load messages.'),
-                        );
-                      }
-                      if (!snapshot.hasData) {
+                : FutureBuilder<String?>(
+                    future: _adminUserIdFuture,
+                    builder: (context, adminSnapshot) {
+                      if (!adminSnapshot.hasData) {
                         return const Center(child: CircularProgressIndicator());
                       }
 
-                      final messages = [...snapshot.data!]
-                        ..sort((a, b) {
-                          final first = DateTime.parse(
-                            a['created_at'] as String,
-                          );
-                          final second = DateTime.parse(
-                            b['created_at'] as String,
-                          );
-                          return first.compareTo(second);
-                        });
+                      final adminUserId = adminSnapshot.data;
+                      return StreamBuilder<List<Map<String, dynamic>>>(
+                        stream: _messagesStream,
+                        initialData: ChatService.cachedMessages(
+                          _conversationId!,
+                        ),
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError) {
+                            return const Center(
+                              child: Text('Could not load messages.'),
+                            );
+                          }
+                          if (!snapshot.hasData) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
 
-                      if (messages.isEmpty) {
-                        return const Center(
-                          child: Text('Start the conversation.'),
-                        );
-                      }
+                          final messages = [...snapshot.data!]
+                            ..sort((a, b) {
+                              final first = DateTime.parse(
+                                a['created_at'] as String,
+                              );
+                              final second = DateTime.parse(
+                                b['created_at'] as String,
+                              );
+                              return first.compareTo(second);
+                            });
 
-                      return ListView.builder(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: messages.length,
-                        itemBuilder: (context, index) {
-                          final message = messages[index];
-                          final isMine = message['sender_id'] == currentUserId;
+                          if (messages.isEmpty) {
+                            return const Center(
+                              child: Text('Start the conversation.'),
+                            );
+                          }
 
-                          return Align(
-                            alignment: isMine
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: Container(
-                              constraints: BoxConstraints(
-                                maxWidth:
-                                    MediaQuery.sizeOf(context).width * 0.78,
-                              ),
-                              margin: const EdgeInsets.only(bottom: 10),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isMine
-                                    ? Theme.of(context).colorScheme.primary
-                                    : Theme.of(context)
-                                          .colorScheme
-                                          .surfaceContainer,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: TextMessage(
-                                body: message['body'] as String? ?? '',
-                                imageUrl: message['image_url'] as String?,
-                                isMine: isMine,
-                              ),
-                            ),
+                          return ListView.builder(
+                            padding: const EdgeInsets.all(16),
+                            itemCount: messages.length,
+                            itemBuilder: (context, index) {
+                              final message = messages[index];
+                              final senderId = message['sender_id'] as String?;
+                              final isMine = senderId == currentUserId;
+                              final isAdminMessage =
+                                  senderId != null && senderId == adminUserId;
+
+                              return Align(
+                                alignment: isMine
+                                    ? Alignment.centerRight
+                                    : Alignment.centerLeft,
+                                child: Container(
+                                  constraints: BoxConstraints(
+                                    maxWidth:
+                                        MediaQuery.sizeOf(context).width * 0.78,
+                                  ),
+                                  margin: const EdgeInsets.only(bottom: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isAdminMessage
+                                        ? Colors.amber.shade100
+                                        : isMine
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Theme.of(context)
+                                              .colorScheme
+                                              .surfaceContainer,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: isAdminMessage
+                                        ? Border.all(
+                                            color: Colors.amber.shade700,
+                                            width: 1.5,
+                                          )
+                                        : null,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (isAdminMessage)
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.admin_panel_settings,
+                                              size: 16,
+                                              color: Colors.amber.shade900,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              'ADMIN MESSAGE',
+                                              style: TextStyle(
+                                                color: Colors.amber.shade900,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      if (isAdminMessage)
+                                        const SizedBox(height: 6),
+                                      TextMessage(
+                                        body: message['body'] as String? ?? '',
+                                        imageUrl:
+                                            message['image_url'] as String?,
+                                        isMine: isMine && !isAdminMessage,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
                           );
                         },
                       );
