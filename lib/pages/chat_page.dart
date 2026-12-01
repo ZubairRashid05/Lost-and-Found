@@ -2,10 +2,13 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:lost_and_found/model/message.dart';
 import 'package:lost_and_found/model/user.dart';
 import 'package:lost_and_found/services/chat_service.dart';
+import 'package:lost_and_found/services/conversation_service.dart';
 import 'package:lost_and_found/services/user_service.dart';
 import 'package:lost_and_found/widgets/text_message.dart';
+import 'package:lost_and_found/widgets/common_widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ChatPage extends StatefulWidget {
@@ -28,7 +31,7 @@ class _ChatPageState extends State<ChatPage> {
   final _supabase = Supabase.instance.client;
   final _messageController = TextEditingController();
   String? _conversationId;
-  Stream<List<Map<String, dynamic>>>? _messagesStream;
+  Stream<List<Message>>? _messagesStream;
   late final Future<String?> _adminUserIdFuture;
   bool _isSending = false;
   UserProfile? _otherUser;
@@ -54,35 +57,6 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
-  Future<String> _createConversation(String currentUserId) async {
-    final participantIds = [currentUserId, widget.otherUserId]..sort();
-
-    if (widget.productId != null) {
-      final existing = await _supabase
-          .from('conversations')
-          .select('id')
-          .eq('product_id', widget.productId!)
-          .eq('user_one', participantIds[0])
-          .eq('user_two', participantIds[1])
-          .maybeSingle();
-
-      final existingId = existing?['id'] as String?;
-      if (existingId != null) return existingId;
-    }
-
-    final created = await _supabase
-        .from('conversations')
-        .insert({
-          'product_id': widget.productId,
-          'user_one': participantIds[0],
-          'user_two': participantIds[1],
-        })
-        .select('id')
-        .single();
-
-    return created['id'] as String;
-  }
-
   Future<String> _uploadChatImage(File image, String conversationId) async {
     final user = UserService.currentUser;
     if (user == null) {
@@ -101,7 +75,11 @@ class _ChatPageState extends State<ChatPage> {
   Future<String> _getOrCreateConversation(String currentUserId) async {
     if (_conversationId != null) return _conversationId!;
 
-    final conversationId = await _createConversation(currentUserId);
+    final conversationId = await ConversationService.getOrCreate(
+      currentUserId: currentUserId,
+      otherUserId: widget.otherUserId,
+      productId: widget.productId,
+    );
     _conversationId = conversationId;
     _messagesStream = ChatService.watch(conversationId);
     return conversationId;
@@ -119,17 +97,12 @@ class _ChatPageState extends State<ChatPage> {
     try {
       final conversationId = await _getOrCreateConversation(user.id);
 
-      await _supabase.from('messages').insert({
-        'conversation_id': conversationId,
-        'sender_id': user.id,
-        'body': text,
-        'image_url': imageUrl,
-      });
-
-      await _supabase
-          .from('conversations')
-          .update({'updated_at': DateTime.now().toIso8601String()})
-          .eq('id', conversationId);
+      await ConversationService.sendMessage(
+        conversationId: conversationId,
+        senderId: user.id,
+        body: text,
+        imageUrl: imageUrl,
+      );
 
       _messageController.clear();
       if (mounted) setState(() {});
@@ -164,17 +137,12 @@ class _ChatPageState extends State<ChatPage> {
       final conversationId = await _getOrCreateConversation(user.id);
       final imageUrl = await _uploadChatImage(File(image.path), conversationId);
 
-      await _supabase.from('messages').insert({
-        'conversation_id': conversationId,
-        'sender_id': user.id,
-        'body': '',
-        'image_url': imageUrl,
-      });
-
-      await _supabase
-          .from('conversations')
-          .update({'updated_at': DateTime.now().toIso8601String()})
-          .eq('id', conversationId);
+      await ConversationService.sendMessage(
+        conversationId: conversationId,
+        senderId: user.id,
+        body: '',
+        imageUrl: imageUrl,
+      );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -210,15 +178,15 @@ class _ChatPageState extends State<ChatPage> {
                       }
 
                       final adminUserId = adminSnapshot.data;
-                      return StreamBuilder<List<Map<String, dynamic>>>(
+                      return StreamBuilder<List<Message>>(
                         stream: _messagesStream,
                         initialData: ChatService.cachedMessages(
                           _conversationId!,
                         ),
                         builder: (context, snapshot) {
                           if (snapshot.hasError) {
-                            return const Center(
-                              child: Text('Could not load messages.'),
+                            return const AppErrorState(
+                              message: 'Could not load messages.',
                             );
                           }
                           if (!snapshot.hasData) {
@@ -227,16 +195,7 @@ class _ChatPageState extends State<ChatPage> {
                             );
                           }
 
-                          final messages = [...snapshot.data!]
-                            ..sort((a, b) {
-                              final first = DateTime.parse(
-                                a['created_at'] as String,
-                              );
-                              final second = DateTime.parse(
-                                b['created_at'] as String,
-                              );
-                              return first.compareTo(second);
-                            });
+                          final messages = snapshot.data!;
 
                           if (messages.isEmpty) {
                             return const Center(
@@ -249,10 +208,9 @@ class _ChatPageState extends State<ChatPage> {
                             itemCount: messages.length,
                             itemBuilder: (context, index) {
                               final message = messages[index];
-                              final senderId = message['sender_id'] as String?;
+                              final senderId = message.senderId;
                               final isMine = senderId == currentUserId;
-                              final isAdminMessage =
-                                  senderId != null && senderId == adminUserId;
+                              final isAdminMessage = senderId == adminUserId;
 
                               return Align(
                                 alignment: isMine
@@ -311,9 +269,8 @@ class _ChatPageState extends State<ChatPage> {
                                       if (isAdminMessage)
                                         const SizedBox(height: 6),
                                       TextMessage(
-                                        body: message['body'] as String? ?? '',
-                                        imageUrl:
-                                            message['image_url'] as String?,
+                                        body: message.body,
+                                        imageUrl: message.imageUrl,
                                         isMine: isMine && !isAdminMessage,
                                       ),
                                     ],

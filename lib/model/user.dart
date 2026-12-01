@@ -19,4 +19,13 @@ class UserProfile {
       isSuspended: map['is_suspended'] as bool? ?? false,
     );
   }
+
+  UserProfile copyWith({bool? isSuspended}) {
+    return UserProfile(
+      id: id,
+      username: username,
+      email: email,
+      isSuspended: isSuspended ?? this.isSuspended,
+    );
+  }
 }

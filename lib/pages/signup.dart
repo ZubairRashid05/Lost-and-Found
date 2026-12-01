@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lost_and_found/app_routes.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/user_service.dart' as user_service;
@@ -135,7 +136,7 @@ class _SignupPageState extends State<SignupPage> {
       if (response.session != null) {
         Navigator.pushNamedAndRemoveUntil(
           context,
-          '/homepage',
+          AppRoutes.homepage,
           (route) => false,
         );
       } else {

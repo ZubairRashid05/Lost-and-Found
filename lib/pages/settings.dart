@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lost_and_found/app_routes.dart';
 import 'package:lost_and_found/services/user_service.dart';
 
 // Settings page to update user information
@@ -141,7 +142,7 @@ class _SettingsState extends State<Settings> {
 
                                   Navigator.pushNamedAndRemoveUntil(
                                     context,
-                                    '/login',
+                                    AppRoutes.login,
                                     (route) => false,
                                   );
 

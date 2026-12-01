@@ -1,0 +1,305 @@
+import 'package:flutter/material.dart';
+import 'package:lost_and_found/app_routes.dart';
+import 'package:lost_and_found/model/product.dart';
+import 'package:lost_and_found/services/conversation_service.dart';
+import 'package:lost_and_found/services/product_service.dart';
+import 'package:lost_and_found/services/user_service.dart';
+import 'package:lost_and_found/widgets/product_card.dart';
+import 'package:lost_and_found/widgets/common_widgets.dart';
+
+import '../widgets/product_page.dart';
+
+class ManagePostsPage extends StatefulWidget {
+  const ManagePostsPage({super.key});
+
+  @override
+  State<ManagePostsPage> createState() => _ManagePostsPageState();
+}
+
+class _ManagePostsPageState extends State<ManagePostsPage> {
+  List<Product> _products = [];
+  bool _isLoading = true;
+  String _searchQuery = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPosts();
+  }
+
+  Future<void> _loadPosts() async {
+    setState(() => _isLoading = true);
+    try {
+      final products = await ProductService.getAllProducts();
+      if (!mounted) return;
+      setState(() {
+        _products = products;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      _showMessage('Could not load posts: $error');
+    }
+  }
+
+  List<Product> get _filteredProducts {
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return _products;
+
+    return _products.where((product) {
+      return [
+        product.name,
+        product.description,
+        product.category,
+        product.subcategory,
+        product.username,
+        product.location,
+      ].any((value) => value.toLowerCase().contains(query));
+    }).toList();
+  }
+
+  Future<void> _deleteProduct(Product product) async {
+    final confirmed = await showAppConfirmationDialog(
+      context: context,
+      title: 'Delete post?',
+      message: 'Delete "${product.name}" permanently?',
+      confirmLabel: 'Delete',
+      confirmColor: Colors.red,
+    );
+
+    if (!confirmed || product.id == null) return;
+
+    try {
+      await ProductService.deleteProductAsAdmin(product.id!);
+      if (!mounted) return;
+      setState(() => _products.removeWhere((item) => item.id == product.id));
+      _showMessage('Post deleted.');
+    } catch (error) {
+      _showMessage('Could not delete post: $error');
+    }
+  }
+
+  Future<void> _setProductFoundStatus(Product product, bool isFound) async {
+    if (product.id == null || product.isFound == isFound) return;
+
+    final confirmed = await showAppConfirmationDialog(
+      context: context,
+      title: isFound ? 'Mark item as found?' : 'Mark item as lost?',
+      message: isFound
+          ? 'Are you sure you want to mark "${product.name}" as found? The owner will receive an automatic message.'
+          : 'Are you sure you want to mark "${product.name}" as lost?',
+      confirmLabel: 'Yes',
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await ProductService.updateProductAsAdmin(product.id!, {
+        'is_found': isFound,
+      });
+      if (isFound) await _sendFoundMessage(product);
+
+      if (!mounted) return;
+      setState(() {
+        final index = _products.indexWhere((item) => item.id == product.id);
+        if (index != -1) {
+          _products[index] = product.copyWith(isFound: isFound);
+        }
+      });
+      _showMessage(
+        isFound
+            ? 'Item marked as found and the owner was notified.'
+            : 'Item changed back to lost.',
+      );
+    } catch (error) {
+      _showMessage(
+        'Could not mark item as ${isFound ? 'found' : 'lost'}: $error',
+      );
+    }
+  }
+
+  Future<void> _sendFoundMessage(Product product) async {
+    final admin = UserService.currentUser;
+    final ownerId = product.userId;
+    final productId = product.id;
+    if (admin == null || ownerId == null || productId == null) return;
+
+    final conversationId = await ConversationService.getOrCreate(
+      currentUserId: admin.id,
+      otherUserId: ownerId,
+      productId: productId,
+    );
+
+    await ConversationService.sendMessage(
+      conversationId: conversationId,
+      senderId: admin.id,
+      body:
+          'Good news! Your item, "${product.name}", has been found. Please message what preferred time you would like to pick it up.',
+    );
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _signOut() async {
+    Navigator.pop(context);
+    await UserService.signOut();
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      AppRoutes.login,
+      (route) => false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!UserService.isAdmin) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Admin')),
+        body: const Center(child: Text('Admin access required.')),
+      );
+    }
+
+    final products = _filteredProducts;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Admin Posts'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(68),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: AppSearchField(
+              hintText: 'Search posts...',
+              value: _searchQuery,
+              onChanged: (value) => setState(() => _searchQuery = value),
+            ),
+          ),
+        ),
+      ),
+      drawer: Drawer(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            SizedBox(
+              height: 120,
+              child: DrawerHeader(
+                decoration: BoxDecoration(color: Colors.lightBlueAccent),
+                child: const Align(
+                  alignment: Alignment.bottomLeft,
+                  child: Text(
+                    'Admin Panel',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.logout, color: Colors.redAccent),
+              title: const Text(
+                'Sign Out',
+                style: TextStyle(color: Colors.redAccent),
+              ),
+              onTap: _signOut,
+            ),
+          ],
+        ),
+      ),
+      body: _isLoading
+          ? const AppLoadingState()
+          : products.isEmpty
+          ? AppEmptyState(
+              message: _searchQuery.isEmpty
+                  ? 'No posts found.'
+                  : 'No matching posts found.',
+            )
+          : SafeArea(
+              child: RefreshIndicator(
+                onRefresh: _loadPosts,
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: products.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final product = products[index];
+                    return Column(
+                      children: [
+                        GestureDetector(
+                          onTap: () => showProductDetails(product),
+                          child: ProductCard(product: product),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              TextButton.icon(
+                                onPressed: () => _deleteProduct(product),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: Colors.red,
+                                ),
+                                icon: const Icon(Icons.delete_outline),
+                                label: const Text('Delete'),
+                              ),
+                              ElevatedButton.icon(
+                                onPressed: () => _setProductFoundStatus(
+                                  product,
+                                  !product.isFound,
+                                ),
+                                label: Text(
+                                  product.isFound
+                                      ? 'Mark as Lost'
+                                      : 'Mark as Found',
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: product.isFound
+                                      ? Colors.deepOrangeAccent
+                                      : Colors.green,
+                                  foregroundColor: Colors.white,
+                                  minimumSize: Size.zero,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    10,
+                                    10,
+                                    15,
+                                    10,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(26),
+                                  ),
+                                ),
+                                icon: Icon(
+                                  product.isFound
+                                      ? Icons.not_interested_sharp
+                                      : Icons.check_circle_outline,
+                                  size: 18,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+    );
+  }
+
+  void showProductDetails(Product product) {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (context) => ProductPage(product: product),
+      ),
+    );
+  }
+}

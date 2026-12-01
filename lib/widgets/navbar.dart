@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:lost_and_found/app_routes.dart';
 import 'package:google_nav_bar/google_nav_bar.dart';
 import 'package:lost_and_found/pages/home.dart';
 import 'package:lost_and_found/pages/create.dart';
 import 'package:lost_and_found/pages/inbox.dart';
 import 'package:lost_and_found/pages/profile.dart';
-import 'package:lost_and_found/pages/admin.dart';
+import 'package:lost_and_found/pages/manage_posts.dart';
+import 'package:lost_and_found/pages/manage_users.dart';
 import 'package:lost_and_found/services/user_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class NavBar extends StatefulWidget {
   const NavBar({super.key});
@@ -15,27 +18,117 @@ class NavBar extends StatefulWidget {
 }
 
 // Keep track of the page the user is on
-class _NavBar extends State<NavBar> {
+class _NavBar extends State<NavBar> with WidgetsBindingObserver {
   int _selectedPage = 0;
   late final bool _isAdmin;
   late final List<Widget> _pages;
+  RealtimeChannel? _suspensionChannel;
+  bool _handlingSuspension = false;
 
   @override
   void initState() {
     super.initState();
     _isAdmin = UserService.isAdmin;
-    _pages = [
-      const Home(),
-      const Request(),
-      const Inbox(),
-      _isAdmin ? const AdminPage() : const Profile(),
-    ];
+    _pages = _isAdmin
+        ? [const ManagePostsPage(), const ManageUsersPage(), const Inbox()]
+        : [const Home(), const Request(), const Inbox(), const Profile()];
+    WidgetsBinding.instance.addObserver(this);
+    _subscribeToSuspension();
+    _checkSuspension();
+  }
+
+  void _subscribeToSuspension() {
+    final user = UserService.authUser;
+    if (user == null) return;
+
+    _suspensionChannel = Supabase.instance.client
+        .channel('suspension-${user.id}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'users',
+          callback: (payload) {
+            if (payload.newRecord['id'] == user.id &&
+                payload.newRecord['is_suspended'] == true) {
+              _handleSuspension();
+            }
+          },
+        )
+        .subscribe();
+  }
+
+  Future<void> _checkSuspension() async {
+    if (_handlingSuspension || UserService.authUser == null) return;
+
+    try {
+      if (await UserService.isCurrentUserSuspended()) {
+        await _handleSuspension();
+      }
+    } catch (error) {
+      debugPrint('Could not check account suspension: $error');
+    }
+  }
+
+  Future<void> _handleSuspension() async {
+    if (_handlingSuspension || !mounted) return;
+    _handlingSuspension = true;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.block, color: Colors.redAccent),
+            SizedBox(width: 8),
+            Expanded(child: Text('Account suspended')),
+          ],
+        ),
+        content: const Text(
+          'Your account has been suspended by an administrator. You have been signed out.',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+
+    try {
+      await UserService.signOutAllDevices();
+    } catch (error) {
+      debugPrint('Could not sign out suspended account: $error');
+      await UserService.signOut();
+    }
+
+    if (!mounted) return;
+    Navigator.of(context)
+        .pushNamedAndRemoveUntil(AppRoutes.login, (route) => false);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkSuspension();
+    }
   }
 
   void _navigateBottomBar(int index) {
     setState(() {
       _selectedPage = index;
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    final channel = _suspensionChannel;
+    if (channel != null) {
+      Supabase.instance.client.removeChannel(channel);
+    }
+    super.dispose();
   }
 
   @override
@@ -77,20 +170,27 @@ class _NavBar extends State<NavBar> {
               padding: const EdgeInsets.all(10),
               gap: 15,
               onTabChange: _navigateBottomBar,
-              tabs: [
-                const GButton(icon: Icons.home, text: "Home"),
-                const GButton(icon: Icons.add_circle_outline, text: "Create"),
-                const GButton(
-                  icon: Icons.local_post_office_outlined,
-                  text: "Inbox",
-                ),
-                GButton(
-                  icon: _isAdmin
-                      ? Icons.admin_panel_settings_outlined
-                      : Icons.person,
-                  text: _isAdmin ? "Admin" : "Profile",
-                ),
-              ],
+              tabs: _isAdmin
+                  ? const [
+                      GButton(
+                        icon: Icons.admin_panel_settings_outlined,
+                        text: "Posts",
+                      ),
+                      GButton(icon: Icons.people_outline, text: "Users"),
+                      GButton(
+                        icon: Icons.local_post_office_outlined,
+                        text: "Inbox",
+                      ),
+                    ]
+                  : const [
+                      GButton(icon: Icons.home, text: "Home"),
+                      GButton(icon: Icons.add_circle_outline, text: "Create"),
+                      GButton(
+                        icon: Icons.local_post_office_outlined,
+                        text: "Inbox",
+                      ),
+                      GButton(icon: Icons.person, text: "Profile"),
+                    ],
             ),
           ),
         ),
