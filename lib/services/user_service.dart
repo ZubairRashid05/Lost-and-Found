@@ -4,6 +4,9 @@ import 'package:lost_and_found/services/chat_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class UserService {
+  static const adminEmail = 'admin@gmail.com';
+  static const adminUsername = 'admin';
+
   static final _supabase = Supabase.instance.client;
   static Future<String?>? _adminUserIdFuture;
 
@@ -14,8 +17,13 @@ class UserService {
     final email = user?.email?.trim().toLowerCase();
     final username = user?.userMetadata?['username'] as String?;
 
-    return email == 'admin@gmail.com' &&
-        username?.trim().toLowerCase() == 'admin';
+    return email == adminEmail &&
+        username?.trim().toLowerCase() == adminUsername;
+  }
+
+  static bool isAdminProfile(UserProfile user) {
+    return user.email.trim().toLowerCase() == adminEmail &&
+        user.username.trim().toLowerCase() == adminUsername;
   }
 
   static UserProfile? get currentUser {
@@ -40,8 +48,8 @@ class UserService {
       final rows = await _supabase
           .from('users')
           .select('id')
-          .eq('email', 'admin@gmail.com')
-          .eq('username', 'admin');
+          .eq('email', adminEmail)
+          .eq('username', adminUsername);
 
       if (rows.isEmpty) return null;
       return rows.first['id'] as String;
@@ -139,6 +147,12 @@ class UserService {
 
   static Future<void> signOut() async {
     await _supabase.auth.signOut();
+    _adminUserIdFuture = null;
+    await ChatService.clear();
+  }
+
+  static Future<void> signOutAllDevices() async {
+    await _supabase.auth.signOut(scope: SignOutScope.global);
     _adminUserIdFuture = null;
     await ChatService.clear();
   }

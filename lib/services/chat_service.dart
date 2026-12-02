@@ -1,20 +1,20 @@
 import 'dart:async';
 
+import 'package:lost_and_found/model/message.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ChatService {
   static final _supabase = Supabase.instance.client;
-  static final Map<String, List<Map<String, dynamic>>> _cache = {};
-  static final Map<String, StreamController<List<Map<String, dynamic>>>>
-  _controllers = {};
+  static final Map<String, List<Message>> _cache = {};
+  static final Map<String, StreamController<List<Message>>> _controllers = {};
   static final Map<String, StreamSubscription<List<Map<String, dynamic>>>>
   _subscriptions = {};
 
-  static Stream<List<Map<String, dynamic>>> watch(String conversationId) {
+  static Stream<List<Message>> watch(String conversationId) {
     final existingController = _controllers[conversationId];
     if (existingController != null) return existingController.stream;
 
-    final controller = StreamController<List<Map<String, dynamic>>>.broadcast();
+    final controller = StreamController<List<Message>>.broadcast();
     _controllers[conversationId] = controller;
 
     final stream = _supabase
@@ -25,12 +25,11 @@ class ChatService {
 
     _subscriptions[conversationId] = stream.listen(
       (rows) {
-        final messages = rows.map(Map<String, dynamic>.from).toList()
-          ..sort((a, b) {
-            final first = DateTime.parse(a['created_at'] as String);
-            final second = DateTime.parse(b['created_at'] as String);
-            return first.compareTo(second);
-          });
+        final messages =
+            rows
+                .map((row) => Message.fromMap(Map<String, dynamic>.from(row)))
+                .toList()
+              ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
         _cache[conversationId] = messages;
         if (!controller.isClosed) {
@@ -47,7 +46,7 @@ class ChatService {
     return controller.stream;
   }
 
-  static List<Map<String, dynamic>>? cachedMessages(String conversationId) {
+  static List<Message>? cachedMessages(String conversationId) {
     final messages = _cache[conversationId];
     if (messages == null) return null;
     return List.unmodifiable(messages);

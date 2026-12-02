@@ -52,10 +52,7 @@ class AppImage extends StatelessWidget {
           child: const Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.hide_image_sharp, size: 48),
-                // Text('Could not load this picture'),
-              ],
+              children: [Icon(Icons.hide_image_sharp, size: 48)],
             ),
           ),
         );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lost_and_found/app_routes.dart';
 import 'package:lost_and_found/pages/home.dart';
 import 'package:lost_and_found/pages/login.dart';
 import 'package:lost_and_found/widgets/navbar.dart';
@@ -61,11 +62,11 @@ class MyApp extends StatelessWidget {
           ),
           home: const AuthGate(),
           routes: {
-            '/home': (context) => const Home(),
-            '/login': (context) => const LoginPage(),
-            '/signup': (context) => const SignupPage(),
-            '/homepage': (context) => const NavBar(),
-            '/drafts': (context) => const DraftPage(),
+            AppRoutes.home: (context) => const Home(),
+            AppRoutes.login: (context) => const LoginPage(),
+            AppRoutes.signup: (context) => const SignupPage(),
+            AppRoutes.homepage: (context) => const NavBar(),
+            AppRoutes.drafts: (context) => const DraftPage(),
           },
         );
       },

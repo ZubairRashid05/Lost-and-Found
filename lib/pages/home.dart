@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:lost_and_found/app_routes.dart';
 import 'package:lost_and_found/main.dart';
 import 'package:lost_and_found/model/product.dart';
 import 'package:lost_and_found/pages/settings.dart';
-import 'package:lost_and_found/pages/admin.dart';
 import 'package:lost_and_found/services/product_service.dart';
 import 'package:lost_and_found/services/user_service.dart';
 import 'package:lost_and_found/widgets/product_card.dart';
@@ -461,7 +461,7 @@ class _HomeState extends State<Home> {
                 title: const Text('Sign In'),
                 onTap: () {
                   Navigator.pop(context);
-                  Navigator.pushNamed(context, '/login');
+                  Navigator.pushNamed(context, AppRoutes.login);
                 },
               ),
             ] else ...[
@@ -495,7 +495,7 @@ class _HomeState extends State<Home> {
                   if (!context.mounted) return;
                   Navigator.pushNamedAndRemoveUntil(
                     context,
-                    '/login',
+                    AppRoutes.login,
                     (route) => false,
                   );
                 },

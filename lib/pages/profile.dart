@@ -151,40 +151,37 @@ class _Profile extends State<Profile> {
                           Stack(
                             children: [
                               ProductCard(product: x),
-                              Positioned(
-                                top: 8,
-                                right: 8,
-                                child: ElevatedButton(
-                                  onPressed: x.isFound
-                                      ? null
-                                      : () async {
-                                          final didUpdate =
-                                              await Navigator.push<bool>(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (_) =>
-                                                      Request(productToEdit: x),
-                                                ),
-                                              );
+                              if (!x.isFound)
+                                Positioned(
+                                  top: 8,
+                                  right: 8,
+                                  child: ElevatedButton(
+                                    onPressed: () async {
+                                      final didUpdate =
+                                          await Navigator.push<bool>(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) =>
+                                                  Request(productToEdit: x),
+                                            ),
+                                          );
 
-                                          if (didUpdate == true && mounted) {
-                                            await loadData();
-                                          }
-                                        },
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: x.isFound
-                                        ? Colors.grey
-                                        : Colors.green,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 5,
+                                      if (didUpdate == true && mounted) {
+                                        await loadData();
+                                      }
+                                    },
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.green,
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 5,
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      "Edit",
+                                      style: TextStyle(color: Colors.white),
                                     ),
                                   ),
-                                  child: Text(
-                                    x.isFound ? "Found" : "Edit",
-                                    style: const TextStyle(color: Colors.white),
-                                  ),
                                 ),
-                              ),
                             ],
                           ),
                       ],

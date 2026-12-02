@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lost_and_found/app_routes.dart';
 import 'package:lost_and_found/services/user_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -130,12 +131,16 @@ class _LoginPageState extends State<LoginPage> {
       await supabase.auth.signInWithPassword(email: email, password: password);
 
       if (await UserService.isCurrentUserSuspended()) {
-        await supabase.auth.signOut();
+        await UserService.signOutAllDevices();
         throw const AuthException('This account has been suspended.');
       }
 
       if (!mounted) return;
-      Navigator.pushNamedAndRemoveUntil(context, '/homepage', (route) => false);
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        AppRoutes.homepage,
+        (route) => false,
+      );
     } on AuthException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -204,14 +209,15 @@ class _LoginPageState extends State<LoginPage> {
                     style: TextStyle(fontSize: 12, color: Color(0xFF8B9CB0)),
                   ),
                   TextButton(
-                    onPressed: () => Navigator.pushNamed(context, '/signup'),
+                    onPressed: () =>
+                        Navigator.pushNamed(context, AppRoutes.signup),
                     style: authLinkButtonStyle,
                     child: const Text('Sign Up'),
                   ),
                   TextButton(
                     onPressed: () => Navigator.pushNamedAndRemoveUntil(
                       context,
-                      '/home',
+                      AppRoutes.home,
                       (route) => false,
                     ),
                     style: authLinkButtonStyle,

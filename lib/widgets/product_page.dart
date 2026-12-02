@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lost_and_found/app_routes.dart';
 import 'package:lost_and_found/model/product.dart';
 import 'package:lost_and_found/pages/chat_page.dart';
 import 'package:lost_and_found/services/user_service.dart';
@@ -28,7 +29,7 @@ class _ProductPageState extends State<ProductPage> {
     if (currentUser == null) {
       if (!mounted) return;
       Navigator.pop(context);
-      Navigator.pushNamed(context, '/login');
+      Navigator.pushNamed(context, AppRoutes.login);
       return;
     }
 

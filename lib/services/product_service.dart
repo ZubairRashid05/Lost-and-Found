@@ -15,7 +15,9 @@ class ProductService {
         .select(_columns)
         .eq('is_found', false);
 
-    return rows.map<Product>(_fromMap).toList();
+    return rows
+        .map<Product>((row) => Product.fromMap(Map<String, dynamic>.from(row)))
+        .toList();
   }
 
   static Future<List<Product>> getAllProducts() async {
@@ -24,7 +26,9 @@ class ProductService {
         .select(_columns)
         .order('created_at', ascending: false);
 
-    return rows.map<Product>(_fromMap).toList();
+    return rows
+        .map<Product>((row) => Product.fromMap(Map<String, dynamic>.from(row)))
+        .toList();
   }
 
   static Future<List<Product>> getCurrentUserProducts() async {
@@ -36,7 +40,9 @@ class ProductService {
         .select(_columns)
         .eq('user_id', user.id);
 
-    return rows.map<Product>(_fromMap).toList();
+    return rows
+        .map<Product>((row) => Product.fromMap(Map<String, dynamic>.from(row)))
+        .toList();
   }
 
   static Future<void> createProduct(Map<String, dynamic> product) async {
@@ -83,28 +89,5 @@ class ProductService {
 
   static Future<void> deleteProductAsAdmin(String productId) async {
     await _supabase.from('products').delete().eq('id', productId);
-  }
-
-  static Product _fromMap(Map<String, dynamic> row) {
-    final imageUrls = [
-      if ((row['image1_url'] as String?)?.trim().isNotEmpty == true)
-        row['image1_url'] as String,
-      if ((row['image2_url'] as String?)?.trim().isNotEmpty == true)
-        row['image2_url'] as String,
-    ];
-
-    return Product(
-      id: row['id'] as String?,
-      name: row['name'] as String? ?? 'Unnamed item',
-      description: row['description'] as String? ?? '',
-      category: row['category'] as String? ?? 'n/a',
-      subcategory: row['subcategory'] as String? ?? 'n/a',
-      username: row['user_name'] as String? ?? 'n/a',
-      location: row['last_location'] as String? ?? 'n/a',
-      imageUrl: imageUrls.isEmpty ? '' : imageUrls.first,
-      imageUrls: imageUrls,
-      userId: row['user_id'] as String?,
-      isFound: row['is_found'] as bool? ?? false,
-    );
   }
 }
