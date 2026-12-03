@@ -5,6 +5,7 @@ import 'package:lost_and_found/pages/login.dart';
 import 'package:lost_and_found/widgets/navbar.dart';
 import 'package:lost_and_found/pages/draft.dart';
 import 'package:lost_and_found/pages/signup.dart';
+import 'package:lost_and_found/pages/forgot_password.dart';
 import 'package:lost_and_found/services/user_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -64,6 +65,7 @@ class MyApp extends StatelessWidget {
             '/home': (context) => const Home(),
             '/login': (context) => const LoginPage(),
             '/signup': (context) => const SignupPage(),
+            '/forgot-password': (context) => const ForgotPasswordPage(),
             '/homepage': (context) => const NavBar(),
             '/drafts': (context) => const DraftPage(),
           },
