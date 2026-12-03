@@ -7,13 +7,14 @@ class ProductService {
 
   static const _columns =
       'id, name, description, category, subcategory, last_location, '
-      'user_id, image1_url, image2_url, user_name, is_found';
+      'user_id, image1_url, image2_url, user_name, is_found, updated_at';
 
   static Future<List<Product>> getLostProducts() async {
     final rows = await _supabase
         .from('products')
         .select(_columns)
-        .eq('is_found', false);
+        .eq('is_found', false)
+        .order('updated_at', ascending: false);
 
     return rows
         .map<Product>((row) => Product.fromMap(Map<String, dynamic>.from(row)))
@@ -24,7 +25,8 @@ class ProductService {
     final rows = await _supabase
         .from('products')
         .select(_columns)
-        .order('created_at', ascending: false);
+        .order('is_found', ascending: true)
+        .order('updated_at', ascending: false);
 
     return rows
         .map<Product>((row) => Product.fromMap(Map<String, dynamic>.from(row)))
@@ -38,7 +40,9 @@ class ProductService {
     final rows = await _supabase
         .from('products')
         .select(_columns)
-        .eq('user_id', user.id);
+        .eq('user_id', user.id)
+        .order('is_found', ascending: true)
+        .order('updated_at', ascending: false);
 
     return rows
         .map<Product>((row) => Product.fromMap(Map<String, dynamic>.from(row)))
@@ -60,7 +64,10 @@ class ProductService {
 
     final updatedRows = await _supabase
         .from('products')
-        .update(product)
+        .update({
+          ...product,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        })
         .eq('id', productId)
         .eq('user_id', user.id)
         .select('id');
@@ -72,13 +79,36 @@ class ProductService {
     }
   }
 
+  static Future<void> deleteProduct(String productId) async {
+    final user = UserService.currentUser;
+    if (user == null) {
+      throw StateError('You must be signed in to delete a product.');
+    }
+
+    final deletedRows = await _supabase
+        .from('products')
+        .delete()
+        .eq('id', productId)
+        .eq('user_id', user.id)
+        .select('id');
+
+    if (deletedRows.isEmpty) {
+      throw StateError(
+        'The product was not deleted. Check that it belongs to your account.',
+      );
+    }
+  }
+
   static Future<void> updateProductAsAdmin(
     String productId,
     Map<String, dynamic> product,
   ) async {
     final updatedRows = await _supabase
         .from('products')
-        .update(product)
+        .update({
+          ...product,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        })
         .eq('id', productId)
         .select('id');
 

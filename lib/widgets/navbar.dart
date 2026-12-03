@@ -20,6 +20,7 @@ class NavBar extends StatefulWidget {
 // Keep track of the page the user is on
 class _NavBar extends State<NavBar> with WidgetsBindingObserver {
   int _selectedPage = 0;
+  late final PageController _pageController;
   late final bool _isAdmin;
   late final List<Widget> _pages;
   RealtimeChannel? _suspensionChannel;
@@ -29,9 +30,19 @@ class _NavBar extends State<NavBar> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _isAdmin = UserService.isAdmin;
+    _pageController = PageController();
     _pages = _isAdmin
-        ? [const ManagePostsPage(), const ManageUsersPage(), const Inbox()]
-        : [const Home(), const Request(), const Inbox(), const Profile()];
+        ? [
+            const _KeepAlivePage(child: ManagePostsPage()),
+            const _KeepAlivePage(child: ManageUsersPage()),
+            const _KeepAlivePage(child: Inbox()),
+          ]
+        : [
+            const _KeepAlivePage(child: Home()),
+            const _KeepAlivePage(child: Request()),
+            const _KeepAlivePage(child: Inbox()),
+            const _KeepAlivePage(child: Profile()),
+          ];
     WidgetsBinding.instance.addObserver(this);
     _subscribeToSuspension();
     _checkSuspension();
@@ -116,9 +127,17 @@ class _NavBar extends State<NavBar> with WidgetsBindingObserver {
   }
 
   void _navigateBottomBar(int index) {
-    setState(() {
-      _selectedPage = index;
-    });
+    if (index < 0 || index >= _pages.length || index == _selectedPage) {
+      return;
+    }
+
+    _pageController.jumpToPage(index);
+  }
+
+  void _onPageChanged(int index) {
+    if (_selectedPage != index) {
+      setState(() => _selectedPage = index);
+    }
   }
 
   @override
@@ -128,6 +147,7 @@ class _NavBar extends State<NavBar> with WidgetsBindingObserver {
     if (channel != null) {
       Supabase.instance.client.removeChannel(channel);
     }
+    _pageController.dispose();
     super.dispose();
   }
 
@@ -140,7 +160,11 @@ class _NavBar extends State<NavBar> with WidgetsBindingObserver {
       extendBody: true,
       // Keep each tab mounted so returning to Home does not recreate it or
       // fetch the products again. Home still refreshes through pull-to-refresh.
-      body: IndexedStack(index: _selectedPage, children: _pages),
+      body: PageView(
+        controller: _pageController,
+        onPageChanged: _onPageChanged,
+        children: _pages,
+      ),
       bottomNavigationBar: SafeArea(
         child: Container(
           margin: const EdgeInsets.all(10),
@@ -159,6 +183,7 @@ class _NavBar extends State<NavBar> with WidgetsBindingObserver {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             child: GNav(
+              selectedIndex: _selectedPage,
               color: isDark ? Colors.white70 : Colors.black,
               backgroundColor: Colors.transparent,
               activeColor: isDark
@@ -196,5 +221,26 @@ class _NavBar extends State<NavBar> with WidgetsBindingObserver {
         ),
       ),
     );
+  }
+}
+
+class _KeepAlivePage extends StatefulWidget {
+  final Widget child;
+
+  const _KeepAlivePage({required this.child});
+
+  @override
+  State<_KeepAlivePage> createState() => _KeepAlivePageState();
+}
+
+class _KeepAlivePageState extends State<_KeepAlivePage>
+    with AutomaticKeepAliveClientMixin<_KeepAlivePage> {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }

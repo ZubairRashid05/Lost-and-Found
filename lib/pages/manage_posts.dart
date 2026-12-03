@@ -4,6 +4,7 @@ import 'package:lost_and_found/model/product.dart';
 import 'package:lost_and_found/services/conversation_service.dart';
 import 'package:lost_and_found/services/product_service.dart';
 import 'package:lost_and_found/services/user_service.dart';
+import 'package:lost_and_found/widgets/app_image.dart';
 import 'package:lost_and_found/widgets/product_card.dart';
 import 'package:lost_and_found/widgets/common_widgets.dart';
 
@@ -19,6 +20,7 @@ class ManagePostsPage extends StatefulWidget {
 class _ManagePostsPageState extends State<ManagePostsPage> {
   List<Product> _products = [];
   bool _isLoading = true;
+  bool _hasLoaded = false;
   String _searchQuery = '';
 
   @override
@@ -28,12 +30,19 @@ class _ManagePostsPageState extends State<ManagePostsPage> {
   }
 
   Future<void> _loadPosts() async {
-    setState(() => _isLoading = true);
+    final isInitialLoad = !_hasLoaded;
+    if (isInitialLoad && mounted) {
+      setState(() => _isLoading = true);
+    }
+
     try {
       final products = await ProductService.getAllProducts();
+      await _preloadProductImages(products);
       if (!mounted) return;
       setState(() {
         _products = products;
+        _sortProducts();
+        _hasLoaded = true;
         _isLoading = false;
       });
     } catch (error) {
@@ -41,6 +50,22 @@ class _ManagePostsPageState extends State<ManagePostsPage> {
       setState(() => _isLoading = false);
       _showMessage('Could not load posts: $error');
     }
+  }
+
+  Future<void> _preloadProductImages(List<Product> products) async {
+    final imageUrls = products
+        .map((product) => product.imageUrl.trim())
+        .where((url) => url.isNotEmpty && url.startsWith('http'))
+        .toSet();
+
+    await Future.wait(
+      imageUrls.map(
+        (url) => precacheImage(
+          AppImage.providerFor(url),
+          context,
+        ).catchError((_) {}),
+      ),
+    );
   }
 
   List<Product> get _filteredProducts {
@@ -57,6 +82,18 @@ class _ManagePostsPageState extends State<ManagePostsPage> {
         product.location,
       ].any((value) => value.toLowerCase().contains(query));
     }).toList();
+  }
+
+  void _sortProducts() {
+    _products.sort((a, b) {
+      if (a.isFound != b.isFound) {
+        return a.isFound ? 1 : -1;
+      }
+
+      final aUpdated = a.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final bUpdated = b.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return bUpdated.compareTo(aUpdated);
+    });
   }
 
   Future<void> _deleteProduct(Product product) async {
@@ -104,7 +141,11 @@ class _ManagePostsPageState extends State<ManagePostsPage> {
       setState(() {
         final index = _products.indexWhere((item) => item.id == product.id);
         if (index != -1) {
-          _products[index] = product.copyWith(isFound: isFound);
+          _products[index] = product.copyWith(
+            isFound: isFound,
+            updatedAt: DateTime.now().toUtc(),
+          );
+          _sortProducts();
         }
       });
       _showMessage(
@@ -230,62 +271,64 @@ class _ManagePostsPageState extends State<ManagePostsPage> {
                   separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final product = products[index];
-                    return Column(
-                      children: [
-                        GestureDetector(
-                          onTap: () => showProductDetails(product),
-                          child: ProductCard(product: product),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 5),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              TextButton.icon(
-                                onPressed: () => _deleteProduct(product),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: Colors.red,
-                                ),
-                                icon: const Icon(Icons.delete_outline),
-                                label: const Text('Delete'),
-                              ),
-                              ElevatedButton.icon(
-                                onPressed: () => _setProductFoundStatus(
-                                  product,
-                                  !product.isFound,
-                                ),
-                                label: Text(
-                                  product.isFound
-                                      ? 'Mark as Lost'
-                                      : 'Mark as Found',
-                                ),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: product.isFound
-                                      ? Colors.deepOrangeAccent
-                                      : Colors.green,
-                                  foregroundColor: Colors.white,
-                                  minimumSize: Size.zero,
-                                  padding: const EdgeInsets.fromLTRB(
-                                    10,
-                                    10,
-                                    15,
-                                    10,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(26),
-                                  ),
-                                ),
-                                icon: Icon(
-                                  product.isFound
-                                      ? Icons.not_interested_sharp
-                                      : Icons.check_circle_outline,
-                                  size: 18,
-                                ),
-                              ),
-                            ],
+                    return _KeepAlivePost(
+                      child: Column(
+                        children: [
+                          GestureDetector(
+                            onTap: () => showProductDetails(product),
+                            child: ProductCard(product: product),
                           ),
-                        ),
-                      ],
+                          Padding(
+                            padding: const EdgeInsets.only(top: 5),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                TextButton.icon(
+                                  onPressed: () => _deleteProduct(product),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Colors.red,
+                                  ),
+                                  icon: const Icon(Icons.delete_outline),
+                                  label: const Text('Delete'),
+                                ),
+                                ElevatedButton.icon(
+                                  onPressed: () => _setProductFoundStatus(
+                                    product,
+                                    !product.isFound,
+                                  ),
+                                  label: Text(
+                                    product.isFound
+                                        ? 'Mark as Lost'
+                                        : 'Mark as Found',
+                                  ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: product.isFound
+                                        ? Colors.deepOrangeAccent
+                                        : Colors.green,
+                                    foregroundColor: Colors.white,
+                                    minimumSize: Size.zero,
+                                    padding: const EdgeInsets.fromLTRB(
+                                      10,
+                                      10,
+                                      15,
+                                      10,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(26),
+                                    ),
+                                  ),
+                                  icon: Icon(
+                                    product.isFound
+                                        ? Icons.not_interested_sharp
+                                        : Icons.check_circle_outline,
+                                    size: 18,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     );
                   },
                 ),
@@ -301,5 +344,26 @@ class _ManagePostsPageState extends State<ManagePostsPage> {
         builder: (context) => ProductPage(product: product),
       ),
     );
+  }
+}
+
+class _KeepAlivePost extends StatefulWidget {
+  final Widget child;
+
+  const _KeepAlivePost({required this.child});
+
+  @override
+  State<_KeepAlivePost> createState() => _KeepAlivePostState();
+}
+
+class _KeepAlivePostState extends State<_KeepAlivePost>
+    with AutomaticKeepAliveClientMixin<_KeepAlivePost> {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }

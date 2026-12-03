@@ -13,6 +13,7 @@ class ManageUsersPage extends StatefulWidget {
 class _ManageUsersPageState extends State<ManageUsersPage> {
   List<UserProfile> _users = [];
   bool _isLoading = true;
+  bool _hasLoaded = false;
   String _searchQuery = '';
 
   @override
@@ -22,7 +23,11 @@ class _ManageUsersPageState extends State<ManageUsersPage> {
   }
 
   Future<void> _loadUsers() async {
-    setState(() => _isLoading = true);
+    final isInitialLoad = !_hasLoaded;
+    if (isInitialLoad && mounted) {
+      setState(() => _isLoading = true);
+    }
+
     try {
       final users = await UserService.getAllUsers();
       if (!mounted) return;
@@ -30,6 +35,7 @@ class _ManageUsersPageState extends State<ManageUsersPage> {
         _users = users
             .where((user) => !UserService.isAdminProfile(user))
             .toList();
+        _hasLoaded = true;
         _isLoading = false;
       });
     } catch (error) {

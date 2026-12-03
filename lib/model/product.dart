@@ -12,6 +12,7 @@ class Product {
   final List<String> imageUrls;
   final String? userId;
   final bool isFound;
+  final DateTime? updatedAt;
 
   // Constructor for the product
   Product({
@@ -26,6 +27,7 @@ class Product {
     List<String>? imageUrls,
     this.userId,
     this.isFound = false,
+    this.updatedAt,
   }) : imageUrls = (imageUrls != null && imageUrls.isNotEmpty)
            ? imageUrls
            : [imageUrl];
@@ -50,10 +52,11 @@ class Product {
       imageUrls: imageUrls,
       userId: row['user_id'] as String?,
       isFound: row['is_found'] as bool? ?? false,
+      updatedAt: DateTime.tryParse(row['updated_at'] as String? ?? ''),
     );
   }
 
-  Product copyWith({bool? isFound}) {
+  Product copyWith({bool? isFound, DateTime? updatedAt}) {
     return Product(
       id: id,
       name: name,
@@ -66,6 +69,7 @@ class Product {
       imageUrls: imageUrls,
       userId: userId,
       isFound: isFound ?? this.isFound,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 

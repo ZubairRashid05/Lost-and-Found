@@ -43,7 +43,10 @@ class ConversationService {
   }) async {
     final rows = await _supabase
         .from('conversations')
-        .select('id, product_id, user_one, user_two, created_at, updated_at')
+        .select(
+          'id, product_id, user_one, user_two, created_at, updated_at, '
+          'product_deleted, deleted_product_name',
+        )
         .or('user_one.eq.$userId,user_two.eq.$userId')
         .order('updated_at', ascending: false);
 
@@ -54,6 +57,8 @@ class ConversationService {
             productId: row['product_id'] as String?,
             userOne: row['user_one'] as String,
             userTwo: row['user_two'] as String,
+            productDeleted: row['product_deleted'] as bool? ?? false,
+            deletedProductName: row['deleted_product_name'] as String?,
           ),
         )
         .toList();
@@ -80,21 +85,25 @@ class ConversationService {
     final conversationIds = conversations
         .map((conversation) => conversation.id)
         .toList();
-    final latestMessages = <String, Map<String, dynamic>>{};
+    final firstMessages = <String, Map<String, dynamic>>{};
+    final adminMessageConversations = <String>{};
     final messages = await _supabase
         .from('messages')
         .select('conversation_id, sender_id, created_at')
         .inFilter('conversation_id', conversationIds)
-        .order('created_at', ascending: false);
+        .order('created_at', ascending: true);
     for (final message in messages) {
       final conversationId = message['conversation_id'] as String;
-      latestMessages.putIfAbsent(
+      firstMessages.putIfAbsent(
         conversationId,
         () => Map<String, dynamic>.from(message),
       );
+      if ((message['sender_id'] as String?) == adminUserId) {
+        adminMessageConversations.add(conversationId);
+      }
     }
 
-    final senderIds = latestMessages.values
+    final senderIds = messages
         .map((message) => message['sender_id'] as String?)
         .whereType<String>()
         .toSet()
@@ -112,22 +121,44 @@ class ConversationService {
     }
 
     return conversations.map((conversation) {
-      final latestMessage = latestMessages[conversation.id];
-      final senderId = latestMessage?['sender_id'] as String?;
+      final firstMessage = firstMessages[conversation.id];
+      final senderId = firstMessage?['sender_id'] as String?;
       return Conversation(
         id: conversation.id,
         productId: conversation.productId,
         userOne: conversation.userOne,
         userTwo: conversation.userTwo,
-        productName: conversation.productId == null
+        productName: conversation.productDeleted
+            ? 'Product has been deleted'
+            : conversation.productId == null
             ? 'Conversation'
-            : productNames[conversation.productId] ?? 'Deleted product',
+            : productNames[conversation.productId] ??
+                  'Product has been deleted',
         senderName: senderId == null
             ? 'No messages yet'
             : senderNames[senderId] ?? 'Unknown user',
-        isAdminMessage: senderId != null && senderId == adminUserId,
+        isAdminMessage: adminMessageConversations.contains(conversation.id),
+        productDeleted:
+            conversation.productDeleted ||
+            (conversation.productId != null &&
+                !productNames.containsKey(conversation.productId)),
+        deletedProductName: conversation.deletedProductName,
       );
     }).toList();
+  }
+
+  static Future<void> deleteConversation(String conversationId) async {
+    final deletedRows = await _supabase
+        .from('conversations')
+        .delete()
+        .eq('id', conversationId)
+        .select('id');
+
+    if (deletedRows.isEmpty) {
+      throw StateError(
+        'The conversation was not deleted. Check the conversations DELETE policy.',
+      );
+    }
   }
 
   static Future<void> sendMessage({
