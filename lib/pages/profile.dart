@@ -27,6 +27,15 @@ class _Profile extends State<Profile> {
   Future<void> loadData() async {
     try {
       final loadedProducts = await ProductService.getCurrentUserProducts();
+      loadedProducts.sort((a, b) {
+        if (a.isFound != b.isFound) {
+          return a.isFound ? 1 : -1;
+        }
+
+        final aUpdated = a.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bUpdated = b.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return bUpdated.compareTo(aUpdated);
+      });
 
       if (mounted) {
         setState(() {

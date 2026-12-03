@@ -292,12 +292,63 @@ class _Request extends State<Request> {
     }
   }
 
+  Future<void> _deletePost() async {
+    final product = widget.productToEdit;
+    if (product?.id == null) return;
+
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete post?'),
+        content: const Text(
+          'This will permanently delete your post. This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldDelete != true || !mounted) return;
+
+    setState(() => _isLoading = true);
+    try {
+      await ProductService.deleteProduct(product!.id!);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Post deleted successfully.')),
+      );
+      Navigator.pop(context, true);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not delete post: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.productToEdit == null ? "Create Post" : "Edit Post"),
         actions: [
+          if (widget.productToEdit != null)
+            IconButton(
+              onPressed: _isLoading ? null : _deletePost,
+              tooltip: 'Delete post',
+              icon: const Icon(Icons.delete_outline, color: Colors.red),
+            ),
           // Save Draft
           IconButton(
             onPressed: _saveDraft,
