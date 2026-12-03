@@ -30,6 +30,7 @@ class ChatPage extends StatefulWidget {
 class _ChatPageState extends State<ChatPage> {
   final _supabase = Supabase.instance.client;
   final _messageController = TextEditingController();
+  final _scrollController = ScrollController();
   String? _conversationId;
   Stream<List<Message>>? _messagesStream;
   late final Future<String?> _adminUserIdFuture;
@@ -45,6 +46,18 @@ class _ChatPageState extends State<ChatPage> {
         : ChatService.watch(_conversationId!);
     _adminUserIdFuture = UserService.getAdminUserId();
     _loadOtherUser();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          0.0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   Future<void> _loadOtherUser() async {
@@ -105,6 +118,7 @@ class _ChatPageState extends State<ChatPage> {
       );
 
       _messageController.clear();
+      _scrollToBottom();
       if (mounted) setState(() {});
     } catch (error) {
       if (!mounted) return;
@@ -143,6 +157,8 @@ class _ChatPageState extends State<ChatPage> {
         body: '',
         imageUrl: imageUrl,
       );
+
+      _scrollToBottom();
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -156,6 +172,7 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void dispose() {
     _messageController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -166,7 +183,6 @@ class _ChatPageState extends State<ChatPage> {
       appBar: AppBar(title: Text(_otherUser?.username ?? 'Loading...')),
       body: Column(
         children: [
-          // Text(_otherUser!.username),
           Expanded(
             child: _messagesStream == null
                 ? const Center(child: Text('Start the conversation.'))
@@ -195,7 +211,9 @@ class _ChatPageState extends State<ChatPage> {
                             );
                           }
 
-                          final messages = snapshot.data!;
+                          // Sort newest first so reverse ListView anchors to the bottom
+                          final messages = [...snapshot.data!]
+                            ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
                           if (messages.isEmpty) {
                             return const Center(
@@ -204,6 +222,8 @@ class _ChatPageState extends State<ChatPage> {
                           }
 
                           return ListView.builder(
+                            controller: _scrollController,
+                            reverse: true, // Opens at bottom with most recent chats
                             padding: const EdgeInsets.all(16),
                             itemCount: messages.length,
                             itemBuilder: (context, index) {

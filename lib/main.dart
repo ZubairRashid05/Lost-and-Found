@@ -7,10 +7,14 @@ import 'package:lost_and_found/widgets/navbar.dart';
 import 'package:lost_and_found/pages/draft.dart';
 import 'package:lost_and_found/pages/signup.dart';
 import 'package:lost_and_found/services/user_service.dart';
+import 'package:lost_and_found/widgets/notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 // controller to manage dark and light mode
 final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.light);
+
+// Global navigator key to navigate to ChatPage from notification callbacks
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,14 +25,13 @@ Future<void> main() async {
     publishableKey: 'sb_publishable_SX0tAi9EkrbSaHEf1nyl9w_VLXVQbiR',
   );
 
-  WidgetsFlutterBinding.ensureInitialized();
+  // Initialize local system notifications
+  await initNotifications();
 
-  // Than we setup preferred orientations,
-  // and only after it finished we run our app
+  // Setup preferred orientations and launch application
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp])
-      .then((value) => runApp(MyApp()));
+      .then((_) => runApp(const MyApp()));
 }
-// runApp(const MyApp());
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -41,6 +44,7 @@ class MyApp extends StatelessWidget {
       builder: (context, currentMode, child) {
         return MaterialApp(
           title: 'Lost and Found',
+          navigatorKey: navigatorKey,
           debugShowCheckedModeBanner: false,
           themeMode: currentMode,
           // Light Mode Theme
@@ -81,6 +85,10 @@ class AuthGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = UserService.currentSession;
-    return session == null ? const LoginPage() : const NavBar();
+    if (session != null) {
+      ChatNotificationService.listenForIncomingMessages();
+      return const NavBar();
+    }
+    return const LoginPage();
   }
 }
