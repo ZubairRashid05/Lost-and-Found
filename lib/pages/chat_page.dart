@@ -292,6 +292,7 @@ class _ChatPageState extends State<ChatPage> {
                                         body: message.body,
                                         imageUrl: message.imageUrl,
                                         isMine: isMine && !isAdminMessage,
+                                        isAdmin: isAdminMessage,
                                       ),
                                     ],
                                   ),

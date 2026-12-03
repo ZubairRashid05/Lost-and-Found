@@ -5,17 +5,19 @@ class TextMessage extends StatelessWidget {
   final String body;
   final String? imageUrl;
   final bool isMine;
+  final bool isAdmin;
 
   const TextMessage({
     super.key,
     required this.body,
     required this.imageUrl,
     required this.isMine,
+    this.isAdmin = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final textColor = isMine ? Theme.of(context).colorScheme.onPrimary : null;
+    final textColor = isMine ? isAdmin ? Colors.red : Theme.of(context).colorScheme.onPrimary : null;
     final hasImage = imageUrl != null && imageUrl!.isNotEmpty;
     final hasBody = body.trim().isNotEmpty;
 
@@ -33,7 +35,7 @@ class TextMessage extends StatelessWidget {
             ),
           ),
         if (hasImage && hasBody) const SizedBox(height: 8),
-        if (hasBody) Text(body, style: TextStyle(color: textColor)),
+        if (hasBody) Text(body, style: TextStyle(color: isAdmin ? Colors.red : textColor)),
       ],
     );
   }
