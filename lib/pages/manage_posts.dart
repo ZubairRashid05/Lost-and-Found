@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lost_and_found/app_routes.dart';
 import 'package:lost_and_found/model/product.dart';
+import 'package:lost_and_found/main.dart';
+import 'package:lost_and_found/pages/settings.dart';
 import 'package:lost_and_found/services/conversation_service.dart';
 import 'package:lost_and_found/services/product_service.dart';
 import 'package:lost_and_found/services/user_service.dart';
@@ -207,133 +209,167 @@ class _ManagePostsPageState extends State<ManagePostsPage> {
     }
 
     final products = _filteredProducts;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Admin Posts'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(68),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: AppSearchField(
-              hintText: 'Search posts...',
-              value: _searchQuery,
-              onChanged: (value) => setState(() => _searchQuery = value),
+    return Theme(
+      data: Theme.of(context),
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Admin Posts'),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(68),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: AppSearchField(
+                hintText: 'Search posts...',
+                value: _searchQuery,
+                onChanged: (value) => setState(() => _searchQuery = value),
+              ),
             ),
           ),
         ),
-      ),
-      drawer: Drawer(
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            SizedBox(
-              height: 120,
-              child: DrawerHeader(
-                decoration: BoxDecoration(color: Colors.lightBlueAccent),
-                child: const Align(
-                  alignment: Alignment.bottomLeft,
-                  child: Text(
-                    'Admin Panel',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
+        drawer: Drawer(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              SizedBox(
+                height: 120,
+                child: DrawerHeader(
+                  decoration: BoxDecoration(color: Colors.lightBlueAccent),
+                  child: const Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Text(
+                      'Admin Panel',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.logout, color: Colors.redAccent),
-              title: const Text(
-                'Sign Out',
-                style: TextStyle(color: Colors.redAccent),
+              ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: const Text('Profile Settings'),
+                onTap: () async {
+                  Navigator.pop(context);
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const Settings()),
+                  );
+                  if (mounted) await _loadPosts();
+                },
               ),
-              onTap: _signOut,
-            ),
-          ],
+              ValueListenableBuilder<ThemeMode>(
+                valueListenable: themeNotifier,
+                builder: (context, currentMode, child) {
+                  final isDarkMode = currentMode == ThemeMode.dark;
+                  return SwitchListTile(
+                    title: const Text('Dark Mode'),
+                    secondary: Icon(
+                      isDarkMode ? Icons.dark_mode : Icons.light_mode,
+                    ),
+                    value: isDarkMode,
+                    onChanged: (value) {
+                      themeNotifier.value = value
+                          ? ThemeMode.dark
+                          : ThemeMode.light;
+                    },
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.logout, color: Colors.redAccent),
+                title: const Text(
+                  'Sign Out',
+                  style: TextStyle(color: Colors.redAccent),
+                ),
+                onTap: _signOut,
+              ),
+            ],
+          ),
         ),
-      ),
-      body: _isLoading
-          ? const AppLoadingState()
-          : products.isEmpty
-          ? AppEmptyState(
-              message: _searchQuery.isEmpty
-                  ? 'No posts found.'
-                  : 'No matching posts found.',
-            )
-          : SafeArea(
-              child: RefreshIndicator(
-                onRefresh: _loadPosts,
-                child: ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: products.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    final product = products[index];
-                    return _KeepAlivePost(
-                      child: Column(
-                        children: [
-                          GestureDetector(
-                            onTap: () => showProductDetails(product),
-                            child: ProductCard(product: product),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 5),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                TextButton.icon(
-                                  onPressed: () => _deleteProduct(product),
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: Colors.red,
-                                  ),
-                                  icon: const Icon(Icons.delete_outline),
-                                  label: const Text('Delete'),
-                                ),
-                                ElevatedButton.icon(
-                                  onPressed: () => _setProductFoundStatus(
-                                    product,
-                                    !product.isFound,
-                                  ),
-                                  label: Text(
-                                    product.isFound
-                                        ? 'Mark as Lost'
-                                        : 'Mark as Found',
-                                  ),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: product.isFound
-                                        ? Colors.deepOrangeAccent
-                                        : Colors.green,
-                                    foregroundColor: Colors.white,
-                                    minimumSize: Size.zero,
-                                    padding: const EdgeInsets.fromLTRB(
-                                      10,
-                                      10,
-                                      15,
-                                      10,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(26),
-                                    ),
-                                  ),
-                                  icon: Icon(
-                                    product.isFound
-                                        ? Icons.not_interested_sharp
-                                        : Icons.check_circle_outline,
-                                    size: 18,
-                                  ),
-                                ),
-                              ],
+        body: _isLoading
+            ? const AppLoadingState()
+            : products.isEmpty
+            ? AppEmptyState(
+                message: _searchQuery.isEmpty
+                    ? 'No posts found.'
+                    : 'No matching posts found.',
+              )
+            : SafeArea(
+                child: RefreshIndicator(
+                  onRefresh: _loadPosts,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: products.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      final product = products[index];
+                      return _KeepAlivePost(
+                        child: Column(
+                          children: [
+                            GestureDetector(
+                              onTap: () => showProductDetails(product),
+                              child: ProductCard(product: product),
                             ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
+                            Padding(
+                              padding: const EdgeInsets.only(top: 5),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  TextButton.icon(
+                                    onPressed: () => _deleteProduct(product),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: Colors.red,
+                                    ),
+                                    icon: const Icon(Icons.delete_outline),
+                                    label: const Text('Delete'),
+                                  ),
+                                  ElevatedButton.icon(
+                                    onPressed: () => _setProductFoundStatus(
+                                      product,
+                                      !product.isFound,
+                                    ),
+                                    label: Text(
+                                      product.isFound
+                                          ? 'Mark as Lost'
+                                          : 'Mark as Found',
+                                    ),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: product.isFound
+                                          ? Colors.deepOrangeAccent
+                                          : Colors.green,
+                                      foregroundColor: Colors.white,
+                                      minimumSize: Size.zero,
+                                      padding: const EdgeInsets.fromLTRB(
+                                        10,
+                                        10,
+                                        15,
+                                        10,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(26),
+                                      ),
+                                    ),
+                                    icon: Icon(
+                                      product.isFound
+                                          ? Icons.not_interested_sharp
+                                          : Icons.check_circle_outline,
+                                      size: 18,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
-            ),
+      ),
     );
   }
 

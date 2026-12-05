@@ -272,11 +272,6 @@ class _ProductPageState extends State<ProductPage> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              IconButton(
-                                onPressed: _messageOwner,
-                                icon: const Icon(Icons.chat_bubble_outline),
-                              ),
                             ],
                           ),
                         ),
@@ -297,14 +292,14 @@ class _ProductPageState extends State<ProductPage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const Divider(height: 24),
                     Row(
                       children: [
                         const Icon(Icons.category_outlined, size: 20),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            "${widget.product.category} • ${widget.product.subcategory}",
+                            "${widget.product.category}: ${widget.product.subcategory}",
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 16),

@@ -21,7 +21,7 @@ class ChatService {
         .from('messages')
         .stream(primaryKey: ['id'])
         .eq('conversation_id', conversationId)
-        .order('created_at', ascending: true);
+        .order('created_at', ascending: false);
 
     _subscriptions[conversationId] = stream.listen(
       (rows) {

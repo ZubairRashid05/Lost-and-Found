@@ -5,6 +5,7 @@ import 'package:lost_and_found/pages/home.dart';
 import 'package:lost_and_found/pages/login.dart';
 import 'package:lost_and_found/widgets/navbar.dart';
 import 'package:lost_and_found/pages/draft.dart';
+import 'package:lost_and_found/pages/forgot_password.dart';
 import 'package:lost_and_found/pages/signup.dart';
 import 'package:lost_and_found/services/user_service.dart';
 import 'package:lost_and_found/widgets/notifications.dart';
@@ -69,6 +70,7 @@ class MyApp extends StatelessWidget {
             AppRoutes.home: (context) => const Home(),
             AppRoutes.login: (context) => const LoginPage(),
             AppRoutes.signup: (context) => const SignupPage(),
+            AppRoutes.forgotPassword: (context) => const ForgotPasswordPage(),
             AppRoutes.homepage: (context) => const NavBar(),
             AppRoutes.drafts: (context) => const DraftPage(),
           },
