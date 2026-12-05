@@ -1,6 +1,9 @@
 import 'dart:io';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as photo;
 import 'package:lost_and_found/widgets/app_image.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lost_and_found/model/draft.dart';
@@ -9,6 +12,46 @@ import 'package:lost_and_found/pages/draft.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:lost_and_found/services/user_service.dart';
 import 'package:lost_and_found/services/product_service.dart';
+
+// Prepare uploads off the UI isolate, including images restored from drafts.
+({Uint8List bytes, String extension, String contentType})? _preparePostPhoto(
+  Uint8List original,
+) {
+  const maxEdge = 1200;
+  final photo.Image? decoded;
+  try {
+    decoded = photo.decodeImage(original);
+  } catch (_) {
+    // Some unsupported or malformed files cause the decoder to throw.
+    return null;
+  }
+  if (decoded == null || decoded.numFrames > 1) return null;
+
+  var image = photo.bakeOrientation(decoded);
+  final needsResize = image.width > maxEdge || image.height > maxEdge;
+  if (needsResize) {
+    final scale = maxEdge / math.max(image.width, image.height);
+    image = photo.copyResize(
+      image,
+      width: math.max(1, (image.width * scale).round()),
+      height: math.max(1, (image.height * scale).round()),
+      interpolation: photo.Interpolation.average,
+    );
+  }
+
+  // Preserve transparency in PNGs and screenshots.
+  final hasAlpha = image.hasAlpha;
+  final bytes = hasAlpha
+      ? photo.encodePng(image)
+      : photo.encodeJpg(image, quality: 80);
+  if (!needsResize && bytes.length >= original.length) return null;
+
+  return (
+    bytes: bytes,
+    extension: hasAlpha ? 'png' : 'jpg',
+    contentType: hasAlpha ? 'image/png' : 'image/jpeg',
+  );
+}
 
 // Form screen allowing users to create posts
 class Request extends StatefulWidget {
@@ -44,7 +87,13 @@ class _Request extends State<Request> {
     "Clothing": ["Shirt", "Jacket", "Pants", "Shoes", "Other"],
     "Accessories": ["Wallet", "Keys", "Watch", "Other"],
     "Jewellery": ["Necklace", "Ring", "Bracelet", "Other"],
-    "Student Essentials": ["Textbooks", "Notebooks", "Other"],
+    "Student Essentials": [
+      "Textbooks",
+      "Notebooks",
+      "Backpack",
+      "Water Bottle",
+      "Other",
+    ],
     "Other": ["Other"],
   };
 
@@ -199,14 +248,40 @@ class _Request extends State<Request> {
 
   // Upload selected image to Supabase and returns its public URL.
   Future<String> uploadImage(File image) async {
-    final fileName =
-        '${DateTime.now().microsecondsSinceEpoch}_${image.uri.pathSegments.last}';
-    final path = 'posts/$fileName';
+    final optimized = await compute(
+      _preparePostPhoto,
+      await image.readAsBytes(),
+    );
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final originalName = image.uri.pathSegments.last;
+    final storage = supabase.storage.from('post_images');
+    const cacheControl = '604800';
+    final String path;
 
-    await supabase.storage.from('post_images').upload(path, image);
-    final imageUrl = supabase.storage.from('post_images').getPublicUrl(path);
+    if (optimized == null) {
+      path = 'posts/${stamp}_$originalName';
+      await storage.upload(
+        path,
+        image,
+        fileOptions: const FileOptions(cacheControl: cacheControl),
+      );
+    } else {
+      final extensionStart = originalName.lastIndexOf('.');
+      final baseName = extensionStart > 0
+          ? originalName.substring(0, extensionStart)
+          : originalName;
+      path = 'posts/${stamp}_$baseName.${optimized.extension}';
+      await storage.uploadBinary(
+        path,
+        optimized.bytes,
+        fileOptions: FileOptions(
+          cacheControl: cacheControl,
+          contentType: optimized.contentType,
+        ),
+      );
+    }
 
-    return imageUrl;
+    return storage.getPublicUrl(path);
   }
 
   // Saves post to database
@@ -292,24 +367,75 @@ class _Request extends State<Request> {
     }
   }
 
+  Future<void> _deletePost() async {
+    final product = widget.productToEdit;
+    if (product?.id == null) return;
+
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete post?'),
+        content: const Text(
+          'This will permanently delete your post. This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldDelete != true || !mounted) return;
+
+    setState(() => _isLoading = true);
+    try {
+      await ProductService.deleteProduct(product!.id!);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Post deleted successfully.')),
+      );
+      Navigator.pop(context, true);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not delete post: $error')));
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.productToEdit == null ? "Create Post" : "Edit Post"),
+        title: Text(widget.productToEdit == null ? "Create" : "Edit"),
         actions: [
-          // Save Draft
-          IconButton(
-            onPressed: _saveDraft,
-            tooltip: 'Save draft',
-            icon: const Icon(Icons.save_outlined),
-          ),
-          // View Drafts
-          IconButton(
-            onPressed: _openDrafts,
-            tooltip: 'Open drafts',
-            icon: const Icon(Icons.drafts_sharp),
-          ),
+          if (widget.productToEdit != null)
+            IconButton(
+              onPressed: _isLoading ? null : _deletePost,
+              tooltip: 'Delete post',
+              icon: const Icon(Icons.delete_outline, color: Colors.red),
+            ),
+          if (widget.productToEdit == null) ...[
+            TextButton.icon(
+              onPressed: _saveDraft,
+              icon: const Icon(Icons.save_outlined),
+              label: const Text('Save draft'),
+            ),
+            TextButton.icon(
+              onPressed: _openDrafts,
+              icon: const Icon(Icons.drafts_sharp),
+              label: const Text('Open drafts'),
+            ),
+          ],
         ],
       ),
       body: SingleChildScrollView(
@@ -387,6 +513,7 @@ class _Request extends State<Request> {
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
+                          key: ValueKey('category-${_selectedCategory ?? ''}'),
                           isExpanded: true,
                           initialValue: _selectedCategory,
                           decoration: const InputDecoration(
@@ -474,7 +601,8 @@ class _Request extends State<Request> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: DropdownButtonFormField<String>(
-                    initialValue: _selectedLocation,
+                    key: ValueKey('location-${_selectedLocation ?? ''}'),
+                    initialValue: _selectedLocation ?? '',
                     decoration: const InputDecoration(
                       hintText: "Location",
                       prefixIcon: Icon(Icons.location_on_rounded),
@@ -482,15 +610,23 @@ class _Request extends State<Request> {
                         borderRadius: BorderRadius.all(Radius.circular(10)),
                       ),
                     ),
-                    items: locations.map((location) {
-                      return DropdownMenuItem<String>(
-                        value: location,
-                        child: Text(location),
-                      );
-                    }).toList(),
+                    items: [
+                      const DropdownMenuItem<String>(
+                        value: '',
+                        child: Text('No location'),
+                      ),
+                      ...locations.map((location) {
+                        return DropdownMenuItem<String>(
+                          value: location,
+                          child: Text(location),
+                        );
+                      }),
+                    ],
                     onChanged: (String? newValue) {
                       setState(() {
-                        _selectedLocation = newValue;
+                        _selectedLocation = newValue == null || newValue.isEmpty
+                            ? null
+                            : newValue;
                       });
                     },
                   ),

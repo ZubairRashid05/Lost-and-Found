@@ -7,15 +7,30 @@ class ProductService {
 
   static const _columns =
       'id, name, description, category, subcategory, last_location, '
-      'user_id, image1_url, image2_url, user_name, is_found';
+      'user_id, image1_url, image2_url, user_name, is_found, updated_at';
 
   static Future<List<Product>> getLostProducts() async {
     final rows = await _supabase
         .from('products')
         .select(_columns)
-        .eq('is_found', false);
+        .eq('is_found', false)
+        .order('updated_at', ascending: false);
 
-    return rows.map<Product>(_fromMap).toList();
+    return rows
+        .map<Product>((row) => Product.fromMap(Map<String, dynamic>.from(row)))
+        .toList();
+  }
+
+  static Future<List<Product>> getAllProducts() async {
+    final rows = await _supabase
+        .from('products')
+        .select(_columns)
+        .order('is_found', ascending: true)
+        .order('updated_at', ascending: false);
+
+    return rows
+        .map<Product>((row) => Product.fromMap(Map<String, dynamic>.from(row)))
+        .toList();
   }
 
   static Future<List<Product>> getCurrentUserProducts() async {
@@ -25,9 +40,13 @@ class ProductService {
     final rows = await _supabase
         .from('products')
         .select(_columns)
-        .eq('user_id', user.id);
+        .eq('user_id', user.id)
+        .order('is_found', ascending: true)
+        .order('updated_at', ascending: false);
 
-    return rows.map<Product>(_fromMap).toList();
+    return rows
+        .map<Product>((row) => Product.fromMap(Map<String, dynamic>.from(row)))
+        .toList();
   }
 
   static Future<void> createProduct(Map<String, dynamic> product) async {
@@ -45,7 +64,10 @@ class ProductService {
 
     final updatedRows = await _supabase
         .from('products')
-        .update(product)
+        .update({
+          ...product,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        })
         .eq('id', productId)
         .eq('user_id', user.id)
         .select('id');
@@ -57,26 +79,45 @@ class ProductService {
     }
   }
 
-  static Product _fromMap(Map<String, dynamic> row) {
-    final imageUrls = [
-      if ((row['image1_url'] as String?)?.trim().isNotEmpty == true)
-        row['image1_url'] as String,
-      if ((row['image2_url'] as String?)?.trim().isNotEmpty == true)
-        row['image2_url'] as String,
-    ];
+  static Future<void> deleteProduct(String productId) async {
+    final user = UserService.currentUser;
+    if (user == null) {
+      throw StateError('You must be signed in to delete a product.');
+    }
 
-    return Product(
-      id: row['id'] as String?,
-      name: row['name'] as String? ?? 'Unnamed item',
-      description: row['description'] as String? ?? '',
-      category: row['category'] as String? ?? 'n/a',
-      subcategory: row['subcategory'] as String? ?? 'n/a',
-      username: row['user_name'] as String? ?? 'n/a',
-      location: row['last_location'] as String? ?? 'n/a',
-      imageUrl: imageUrls.isEmpty ? '' : imageUrls.first,
-      imageUrls: imageUrls,
-      userId: row['user_id'] as String?,
-      isFound: row['is_found'] as bool? ?? false,
-    );
+    final deletedRows = await _supabase
+        .from('products')
+        .delete()
+        .eq('id', productId)
+        .eq('user_id', user.id)
+        .select('id');
+
+    if (deletedRows.isEmpty) {
+      throw StateError(
+        'The product was not deleted. Check that it belongs to your account.',
+      );
+    }
+  }
+
+  static Future<void> updateProductAsAdmin(
+    String productId,
+    Map<String, dynamic> product,
+  ) async {
+    final updatedRows = await _supabase
+        .from('products')
+        .update({
+          ...product,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .eq('id', productId)
+        .select('id');
+
+    if (updatedRows.isEmpty) {
+      throw StateError('The product could not be updated.');
+    }
+  }
+
+  static Future<void> deleteProductAsAdmin(String productId) async {
+    await _supabase.from('products').delete().eq('id', productId);
   }
 }

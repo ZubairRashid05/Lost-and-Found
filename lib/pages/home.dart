@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lost_and_found/app_routes.dart';
 import 'package:lost_and_found/main.dart';
 import 'package:lost_and_found/model/product.dart';
 import 'package:lost_and_found/pages/settings.dart';
@@ -47,7 +48,14 @@ class _HomeState extends State<Home> {
     'Clothing': ['All', 'Shirt', 'Jacket', 'Pants', 'Shoes', 'Other'],
     'Accessories': ['All', 'Wallet', 'Keys', 'Watch', 'Other'],
     'Jewellery': ['All', 'Necklace', 'Ring', 'Bracelet', 'Other'],
-    'Student Essentials': ['All', 'Textbooks', 'Notebooks', 'Other'],
+    'Student Essentials': [
+      'All',
+      'Textbooks',
+      'Notebooks',
+      'Backpack',
+      'Water Bottle',
+      'Other',
+    ],
     'Other': ['All', 'Other'],
   };
 
@@ -332,7 +340,7 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currentUser = UserService.currentUser;
-    final userEmail = currentUser?.email ?? 'Guest user';
+    final userEmail = currentUser?.contact ?? 'Guest user';
     final userUsername = currentUser?.username.isNotEmpty == true
         ? currentUser!.username
         : 'Guest';
@@ -353,26 +361,55 @@ class _HomeState extends State<Home> {
       // Navigation Drawer
       drawer: Drawer(
         child: ListView(
-          padding: EdgeInsets.zero,
           children: [
-            UserAccountsDrawerHeader(
-              accountName: Text(
-                userUsername,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
+            SizedBox(
+              height: 120,
+              child: DrawerHeader(
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.black26 : Colors.lightBlueAccent,
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 28,
+                      backgroundColor: isDark
+                          ? Colors.lightBlueAccent
+                          : Colors.white,
+                      child: Icon(
+                        Icons.person,
+                        size: 36,
+                        color: isDark ? Colors.white : Colors.lightBlueAccent,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            userUsername,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            userEmail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              accountEmail: Text(userEmail),
-              currentAccountPicture: const CircleAvatar(
-                backgroundColor: Colors.white,
-                child: Icon(
-                  Icons.person,
-                  size: 36,
-                  color: Colors.lightBlueAccent,
-                ),
-              ),
-              decoration: BoxDecoration(color: Colors.lightBlueAccent),
             ),
 
             // Dark Mode Toggle Switch
@@ -431,7 +468,7 @@ class _HomeState extends State<Home> {
                 title: const Text('Sign In'),
                 onTap: () {
                   Navigator.pop(context);
-                  Navigator.pushNamed(context, '/login');
+                  Navigator.pushNamed(context, AppRoutes.login);
                 },
               ),
             ] else ...[
@@ -449,6 +486,7 @@ class _HomeState extends State<Home> {
                   );
                   if (mounted) {
                     setState(() {});
+                    await _loadData();
                   }
                 },
               ),
@@ -465,7 +503,7 @@ class _HomeState extends State<Home> {
                   if (!context.mounted) return;
                   Navigator.pushNamedAndRemoveUntil(
                     context,
-                    '/login',
+                    AppRoutes.login,
                     (route) => false,
                   );
                 },

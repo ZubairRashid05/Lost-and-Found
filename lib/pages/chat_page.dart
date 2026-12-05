@@ -2,9 +2,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:lost_and_found/model/message.dart';
 import 'package:lost_and_found/model/user.dart';
+import 'package:lost_and_found/services/chat_service.dart';
+import 'package:lost_and_found/services/conversation_read_state.dart';
+import 'package:lost_and_found/services/conversation_service.dart';
 import 'package:lost_and_found/services/user_service.dart';
 import 'package:lost_and_found/widgets/text_message.dart';
+import 'package:lost_and_found/widgets/common_widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ChatPage extends StatefulWidget {
@@ -23,18 +28,82 @@ class ChatPage extends StatefulWidget {
   State<ChatPage> createState() => _ChatPageState();
 }
 
-class _ChatPageState extends State<ChatPage> {
+class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   final _supabase = Supabase.instance.client;
   final _messageController = TextEditingController();
+  final _scrollController = ScrollController();
   String? _conversationId;
+  Stream<List<Message>>? _messagesStream;
+  late final Future<String?> _adminUserIdFuture;
+  DateTime? _latestMarkedRead;
+  RealtimeChannel? _profileChannel;
   bool _isSending = false;
   UserProfile? _otherUser;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _conversationId = widget.conversationId;
+    _messagesStream = _conversationId == null
+        ? null
+        : ChatService.watch(_conversationId!);
+    _adminUserIdFuture = UserService.getAdminUserId();
     _loadOtherUser();
+    _profileChannel = _supabase
+        .channel('chat-profile-${widget.otherUserId}-${identityHashCode(this)}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'users',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'id',
+            value: widget.otherUserId,
+          ),
+          callback: (_) => _loadOtherUser(),
+        )
+        .subscribe();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) setState(() {});
+  }
+
+  Future<void> _markVisibleMessagesRead(
+    String conversationId,
+    String userId,
+    DateTime latestIncoming,
+  ) async {
+    try {
+      final readState = await ConversationReadState.load();
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (!mounted ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          (lifecycle != null && lifecycle != AppLifecycleState.resumed) ||
+          UserService.currentUser?.id != userId ||
+          _conversationId != conversationId ||
+          _latestMarkedRead?.isBefore(latestIncoming) == false) {
+        return;
+      }
+      _latestMarkedRead = latestIncoming;
+      await readState.markRead(userId, conversationId, latestIncoming);
+    } catch (error) {
+      debugPrint('Error saving read status: $error');
+    }
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          0.0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   Future<void> _loadOtherUser() async {
@@ -45,46 +114,6 @@ class _ChatPageState extends State<ChatPage> {
     setState(() {
       _otherUser = user;
     });
-  }
-
-  Stream<List<Map<String, dynamic>>>? get _messagesStream {
-    final conversationId = _conversationId;
-    if (conversationId == null) return null;
-
-    return _supabase
-        .from('messages')
-        .stream(primaryKey: ['id'])
-        .eq('conversation_id', conversationId)
-        .order('created_at', ascending: true);
-  }
-
-  Future<String> _createConversation(String currentUserId) async {
-    final participantIds = [currentUserId, widget.otherUserId]..sort();
-
-    if (widget.productId != null) {
-      final existing = await _supabase
-          .from('conversations')
-          .select('id')
-          .eq('product_id', widget.productId!)
-          .eq('user_one', participantIds[0])
-          .eq('user_two', participantIds[1])
-          .maybeSingle();
-
-      final existingId = existing?['id'] as String?;
-      if (existingId != null) return existingId;
-    }
-
-    final created = await _supabase
-        .from('conversations')
-        .insert({
-          'product_id': widget.productId,
-          'user_one': participantIds[0],
-          'user_two': participantIds[1],
-        })
-        .select('id')
-        .single();
-
-    return created['id'] as String;
   }
 
   Future<String> _uploadChatImage(File image, String conversationId) async {
@@ -105,8 +134,13 @@ class _ChatPageState extends State<ChatPage> {
   Future<String> _getOrCreateConversation(String currentUserId) async {
     if (_conversationId != null) return _conversationId!;
 
-    final conversationId = await _createConversation(currentUserId);
+    final conversationId = await ConversationService.getOrCreate(
+      currentUserId: currentUserId,
+      otherUserId: widget.otherUserId,
+      productId: widget.productId,
+    );
     _conversationId = conversationId;
+    _messagesStream = ChatService.watch(conversationId);
     return conversationId;
   }
 
@@ -122,19 +156,15 @@ class _ChatPageState extends State<ChatPage> {
     try {
       final conversationId = await _getOrCreateConversation(user.id);
 
-      await _supabase.from('messages').insert({
-        'conversation_id': conversationId,
-        'sender_id': user.id,
-        'body': text,
-        'image_url': imageUrl,
-      });
-
-      await _supabase
-          .from('conversations')
-          .update({'updated_at': DateTime.now().toIso8601String()})
-          .eq('id', conversationId);
+      await ConversationService.sendMessage(
+        conversationId: conversationId,
+        senderId: user.id,
+        body: text,
+        imageUrl: imageUrl,
+      );
 
       _messageController.clear();
+      _scrollToBottom();
       if (mounted) setState(() {});
     } catch (error) {
       if (!mounted) return;
@@ -167,17 +197,14 @@ class _ChatPageState extends State<ChatPage> {
       final conversationId = await _getOrCreateConversation(user.id);
       final imageUrl = await _uploadChatImage(File(image.path), conversationId);
 
-      await _supabase.from('messages').insert({
-        'conversation_id': conversationId,
-        'sender_id': user.id,
-        'body': '',
-        'image_url': imageUrl,
-      });
+      await ConversationService.sendMessage(
+        conversationId: conversationId,
+        senderId: user.id,
+        body: '',
+        imageUrl: imageUrl,
+      );
 
-      await _supabase
-          .from('conversations')
-          .update({'updated_at': DateTime.now().toIso8601String()})
-          .eq('id', conversationId);
+      _scrollToBottom();
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -190,87 +217,161 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    final profileChannel = _profileChannel;
+    if (profileChannel != null) _supabase.removeChannel(profileChannel);
     _messageController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final currentUserId = UserService.currentUser?.id;
-    final messagesStream = _messagesStream;
-
+    final isCurrentRoute = ModalRoute.isCurrentOf(context) == true;
     return Scaffold(
-      appBar: AppBar(title: Text(_otherUser?.username ?? 'Unknown user')),
+      appBar: AppBar(title: Text(_otherUser?.username ?? 'Loading...')),
       body: Column(
         children: [
-          // Text(_otherUser!.username),
           Expanded(
-            child: messagesStream == null
+            child: _messagesStream == null
                 ? const Center(child: Text('Start the conversation.'))
-                : StreamBuilder<List<Map<String, dynamic>>>(
-                    stream: messagesStream,
-                    builder: (context, snapshot) {
-                      if (snapshot.hasError) {
-                        return const Center(
-                          child: Text('Could not load messages.'),
-                        );
-                      }
-                      if (!snapshot.hasData) {
+                : FutureBuilder<String?>(
+                    future: _adminUserIdFuture,
+                    builder: (context, adminSnapshot) {
+                      if (adminSnapshot.connectionState !=
+                          ConnectionState.done) {
                         return const Center(child: CircularProgressIndicator());
                       }
 
-                      final messages = [...snapshot.data!]
-                        ..sort((a, b) {
-                          final first = DateTime.parse(
-                            a['created_at'] as String,
-                          );
-                          final second = DateTime.parse(
-                            b['created_at'] as String,
-                          );
-                          return first.compareTo(second);
-                        });
+                      final adminUserId = adminSnapshot.data;
+                      return StreamBuilder<List<Message>>(
+                        stream: _messagesStream,
+                        initialData: ChatService.cachedMessages(
+                          _conversationId!,
+                        ),
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError) {
+                            return const AppErrorState(
+                              message: 'Could not load messages.',
+                            );
+                          }
+                          if (!snapshot.hasData) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
 
-                      if (messages.isEmpty) {
-                        return const Center(
-                          child: Text('Start the conversation.'),
-                        );
-                      }
+                          // Sort newest first so reverse ListView anchors to the bottom
+                          final messages = [
+                            ...snapshot.data!,
+                          ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-                      return ListView.builder(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: messages.length,
-                        itemBuilder: (context, index) {
-                          final message = messages[index];
-                          final isMine = message['sender_id'] == currentUserId;
+                          if (messages.isEmpty) {
+                            return const Center(
+                              child: Text('Start the conversation.'),
+                            );
+                          }
 
-                          return Align(
-                            alignment: isMine
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: Container(
-                              constraints: BoxConstraints(
-                                maxWidth:
-                                    MediaQuery.sizeOf(context).width * 0.78,
-                              ),
-                              margin: const EdgeInsets.only(bottom: 10),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isMine
-                                    ? Theme.of(context).colorScheme.primary
-                                    : Theme.of(context)
-                                          .colorScheme
-                                          .surfaceContainer,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: TextMessage(
-                                body: message['body'] as String? ?? '',
-                                imageUrl: message['image_url'] as String?,
-                                isMine: isMine,
-                              ),
-                            ),
+                          if (isCurrentRoute && currentUserId != null) {
+                            for (final message in messages) {
+                              if (message.senderId == currentUserId) continue;
+                              final latestIncoming = message.createdAt;
+                              if (_latestMarkedRead?.isBefore(latestIncoming) !=
+                                  false) {
+                                WidgetsBinding.instance.addPostFrameCallback((
+                                  _,
+                                ) {
+                                  _markVisibleMessagesRead(
+                                    message.conversationId,
+                                    currentUserId,
+                                    latestIncoming,
+                                  );
+                                });
+                              }
+                              break;
+                            }
+                          }
+
+                          return ListView.builder(
+                            controller: _scrollController,
+                            reverse:
+                                true, // Opens at bottom with most recent chats
+                            padding: const EdgeInsets.all(16),
+                            itemCount: messages.length,
+                            itemBuilder: (context, index) {
+                              final message = messages[index];
+                              final senderId = message.senderId;
+                              final isMine = senderId == currentUserId;
+                              final isAdminMessage = senderId == adminUserId;
+
+                              return Align(
+                                alignment: isMine
+                                    ? Alignment.centerRight
+                                    : Alignment.centerLeft,
+                                child: Container(
+                                  constraints: BoxConstraints(
+                                    maxWidth:
+                                        MediaQuery.sizeOf(context).width * 0.78,
+                                  ),
+                                  margin: const EdgeInsets.only(bottom: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isAdminMessage
+                                        ? Colors.amber.shade100
+                                        : isMine
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Theme.of(context)
+                                              .colorScheme
+                                              .surfaceContainer,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: isAdminMessage
+                                        ? Border.all(
+                                            color: Colors.amber.shade700,
+                                            width: 1.5,
+                                          )
+                                        : null,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (isAdminMessage)
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.admin_panel_settings,
+                                              size: 16,
+                                              color: Colors.amber.shade900,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              'ADMIN MESSAGE',
+                                              style: TextStyle(
+                                                color: Colors.amber.shade900,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      if (isAdminMessage)
+                                        const SizedBox(height: 6),
+                                      TextMessage(
+                                        body: message.body,
+                                        imageUrl: message.imageUrl,
+                                        isMine: isMine && !isAdminMessage,
+                                        isAdmin: isAdminMessage,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
                           );
                         },
                       );

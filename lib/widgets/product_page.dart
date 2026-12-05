@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lost_and_found/app_routes.dart';
 import 'package:lost_and_found/model/product.dart';
 import 'package:lost_and_found/pages/chat_page.dart';
 import 'package:lost_and_found/services/user_service.dart';
@@ -28,7 +29,7 @@ class _ProductPageState extends State<ProductPage> {
     if (currentUser == null) {
       if (!mounted) return;
       Navigator.pop(context);
-      Navigator.pushNamed(context, '/login');
+      Navigator.pushNamed(context, AppRoutes.login);
       return;
     }
 
@@ -271,11 +272,6 @@ class _ProductPageState extends State<ProductPage> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              IconButton(
-                                onPressed: _messageOwner,
-                                icon: const Icon(Icons.chat_bubble_outline),
-                              ),
                             ],
                           ),
                         ),
@@ -296,14 +292,14 @@ class _ProductPageState extends State<ProductPage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const Divider(height: 24),
                     Row(
                       children: [
                         const Icon(Icons.category_outlined, size: 20),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            "${widget.product.category} • ${widget.product.subcategory}",
+                            "${widget.product.category}: ${widget.product.subcategory}",
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 16),
