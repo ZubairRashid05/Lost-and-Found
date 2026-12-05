@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:lost_and_found/model/message.dart';
 import 'package:lost_and_found/model/user.dart';
 import 'package:lost_and_found/services/chat_service.dart';
+import 'package:lost_and_found/services/conversation_read_state.dart';
 import 'package:lost_and_found/services/conversation_service.dart';
 import 'package:lost_and_found/services/user_service.dart';
 import 'package:lost_and_found/widgets/text_message.dart';
@@ -27,25 +28,70 @@ class ChatPage extends StatefulWidget {
   State<ChatPage> createState() => _ChatPageState();
 }
 
-class _ChatPageState extends State<ChatPage> {
+class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   final _supabase = Supabase.instance.client;
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
   String? _conversationId;
   Stream<List<Message>>? _messagesStream;
   late final Future<String?> _adminUserIdFuture;
+  DateTime? _latestMarkedRead;
+  RealtimeChannel? _profileChannel;
   bool _isSending = false;
   UserProfile? _otherUser;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _conversationId = widget.conversationId;
     _messagesStream = _conversationId == null
         ? null
         : ChatService.watch(_conversationId!);
     _adminUserIdFuture = UserService.getAdminUserId();
     _loadOtherUser();
+    _profileChannel = _supabase
+        .channel('chat-profile-${widget.otherUserId}-${identityHashCode(this)}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'users',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'id',
+            value: widget.otherUserId,
+          ),
+          callback: (_) => _loadOtherUser(),
+        )
+        .subscribe();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) setState(() {});
+  }
+
+  Future<void> _markVisibleMessagesRead(
+    String conversationId,
+    String userId,
+    DateTime latestIncoming,
+  ) async {
+    try {
+      final readState = await ConversationReadState.load();
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (!mounted ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          (lifecycle != null && lifecycle != AppLifecycleState.resumed) ||
+          UserService.currentUser?.id != userId ||
+          _conversationId != conversationId ||
+          _latestMarkedRead?.isBefore(latestIncoming) == false) {
+        return;
+      }
+      _latestMarkedRead = latestIncoming;
+      await readState.markRead(userId, conversationId, latestIncoming);
+    } catch (error) {
+      debugPrint('Error saving read status: $error');
+    }
   }
 
   void _scrollToBottom() {
@@ -171,6 +217,9 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    final profileChannel = _profileChannel;
+    if (profileChannel != null) _supabase.removeChannel(profileChannel);
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -179,6 +228,7 @@ class _ChatPageState extends State<ChatPage> {
   @override
   Widget build(BuildContext context) {
     final currentUserId = UserService.currentUser?.id;
+    final isCurrentRoute = ModalRoute.isCurrentOf(context) == true;
     return Scaffold(
       appBar: AppBar(title: Text(_otherUser?.username ?? 'Loading...')),
       body: Column(
@@ -189,7 +239,8 @@ class _ChatPageState extends State<ChatPage> {
                 : FutureBuilder<String?>(
                     future: _adminUserIdFuture,
                     builder: (context, adminSnapshot) {
-                      if (!adminSnapshot.hasData) {
+                      if (adminSnapshot.connectionState !=
+                          ConnectionState.done) {
                         return const Center(child: CircularProgressIndicator());
                       }
 
@@ -212,8 +263,9 @@ class _ChatPageState extends State<ChatPage> {
                           }
 
                           // Sort newest first so reverse ListView anchors to the bottom
-                          final messages = [...snapshot.data!]
-                            ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+                          final messages = [
+                            ...snapshot.data!,
+                          ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
                           if (messages.isEmpty) {
                             return const Center(
@@ -221,9 +273,30 @@ class _ChatPageState extends State<ChatPage> {
                             );
                           }
 
+                          if (isCurrentRoute && currentUserId != null) {
+                            for (final message in messages) {
+                              if (message.senderId == currentUserId) continue;
+                              final latestIncoming = message.createdAt;
+                              if (_latestMarkedRead?.isBefore(latestIncoming) !=
+                                  false) {
+                                WidgetsBinding.instance.addPostFrameCallback((
+                                  _,
+                                ) {
+                                  _markVisibleMessagesRead(
+                                    message.conversationId,
+                                    currentUserId,
+                                    latestIncoming,
+                                  );
+                                });
+                              }
+                              break;
+                            }
+                          }
+
                           return ListView.builder(
                             controller: _scrollController,
-                            reverse: true, // Opens at bottom with most recent chats
+                            reverse:
+                                true, // Opens at bottom with most recent chats
                             padding: const EdgeInsets.all(16),
                             itemCount: messages.length,
                             itemBuilder: (context, index) {

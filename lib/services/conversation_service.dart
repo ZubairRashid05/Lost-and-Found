@@ -44,11 +44,10 @@ class ConversationService {
     final rows = await _supabase
         .from('conversations')
         .select(
-          'id, product_id, user_one, user_two, created_at, updated_at, '
+          'id, product_id, user_one, user_two, created_at, '
           'product_deleted, deleted_product_name',
         )
-        .or('user_one.eq.$userId,user_two.eq.$userId')
-        .order('updated_at', ascending: false);
+        .or('user_one.eq.$userId,user_two.eq.$userId');
 
     final conversations = rows
         .map<Conversation>(
@@ -57,6 +56,7 @@ class ConversationService {
             productId: row['product_id'] as String?,
             userOne: row['user_one'] as String,
             userTwo: row['user_two'] as String,
+            createdAt: DateTime.tryParse(row['created_at'] as String? ?? ''),
             productDeleted: row['product_deleted'] as bool? ?? false,
             deletedProductName: row['deleted_product_name'] as String?,
           ),
@@ -86,24 +86,34 @@ class ConversationService {
         .map((conversation) => conversation.id)
         .toList();
     final firstMessages = <String, Map<String, dynamic>>{};
+    final latestMessageTimes = <String, DateTime>{};
+    final latestIncomingTimes = <String, DateTime>{};
     final adminMessageConversations = <String>{};
-    final messages = await _supabase
-        .from('messages')
-        .select('conversation_id, sender_id, created_at')
-        .inFilter('conversation_id', conversationIds)
-        .order('created_at', ascending: true);
-    for (final message in messages) {
-      final conversationId = message['conversation_id'] as String;
-      firstMessages.putIfAbsent(
-        conversationId,
-        () => Map<String, dynamic>.from(message),
-      );
-      if ((message['sender_id'] as String?) == adminUserId) {
-        adminMessageConversations.add(conversationId);
+
+    const pageSize = 500;
+    for (var offset = 0; ; offset += pageSize) {
+      final messages = await _supabase
+          .from('messages')
+          .select('conversation_id, sender_id, created_at')
+          .inFilter('conversation_id', conversationIds)
+          .order('created_at', ascending: true)
+          .order('id', ascending: true)
+          .range(offset, offset + pageSize - 1);
+      for (final message in messages) {
+        final conversationId = message['conversation_id'] as String;
+        final senderId = message['sender_id'] as String;
+        final createdAt = DateTime.parse(message['created_at'] as String);
+        firstMessages.putIfAbsent(conversationId, () => message);
+        latestMessageTimes[conversationId] = createdAt;
+        if (senderId != userId) latestIncomingTimes[conversationId] = createdAt;
+        if (senderId == adminUserId) {
+          adminMessageConversations.add(conversationId);
+        }
       }
+      if (messages.length < pageSize) break;
     }
 
-    final senderIds = messages
+    final senderIds = firstMessages.values
         .map((message) => message['sender_id'] as String?)
         .whereType<String>()
         .toSet()
@@ -128,6 +138,9 @@ class ConversationService {
         productId: conversation.productId,
         userOne: conversation.userOne,
         userTwo: conversation.userTwo,
+        createdAt: conversation.createdAt,
+        latestMessageAt: latestMessageTimes[conversation.id],
+        latestIncomingMessageAt: latestIncomingTimes[conversation.id],
         productName: conversation.productDeleted
             ? 'Product has been deleted'
             : conversation.productId == null
@@ -144,7 +157,7 @@ class ConversationService {
                 !productNames.containsKey(conversation.productId)),
         deletedProductName: conversation.deletedProductName,
       );
-    }).toList();
+    }).toList()..sort(Conversation.compareByLatestMessage);
   }
 
   static Future<void> deleteConversation(String conversationId) async {

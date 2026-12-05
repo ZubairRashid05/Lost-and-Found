@@ -48,7 +48,14 @@ class _HomeState extends State<Home> {
     'Clothing': ['All', 'Shirt', 'Jacket', 'Pants', 'Shoes', 'Other'],
     'Accessories': ['All', 'Wallet', 'Keys', 'Watch', 'Other'],
     'Jewellery': ['All', 'Necklace', 'Ring', 'Bracelet', 'Other'],
-    'Student Essentials': ['All', 'Textbooks', 'Notebooks', 'Other'],
+    'Student Essentials': [
+      'All',
+      'Textbooks',
+      'Notebooks',
+      'Backpack',
+      'Water Bottle',
+      'Other',
+    ],
     'Other': ['All', 'Other'],
   };
 
@@ -333,7 +340,7 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currentUser = UserService.currentUser;
-    final userEmail = currentUser?.email ?? 'Guest user';
+    final userEmail = currentUser?.contact ?? 'Guest user';
     final userUsername = currentUser?.username.isNotEmpty == true
         ? currentUser!.username
         : 'Guest';
@@ -479,6 +486,7 @@ class _HomeState extends State<Home> {
                   );
                   if (mounted) {
                     setState(() {});
+                    await _loadData();
                   }
                 },
               ),

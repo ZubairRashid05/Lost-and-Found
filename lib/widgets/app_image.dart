@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 class AppImage extends StatelessWidget {
@@ -17,7 +18,14 @@ class AppImage extends StatelessWidget {
   });
 
   static ImageProvider<Object> providerFor(String source) {
-    if (source.startsWith('http')) return NetworkImage(source);
+    if (source.startsWith('http')) {
+      final path = Uri.tryParse(source)?.path;
+      if (path != null &&
+          path.startsWith('/storage/v1/object/public/post_images/posts/')) {
+        return CachedNetworkImageProvider(source);
+      }
+      return NetworkImage(source);
+    }
     if (File(source).existsSync()) return FileImage(File(source));
     return AssetImage(source);
   }
