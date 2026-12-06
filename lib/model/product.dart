@@ -1,20 +1,30 @@
-// Class for the products
+// Class that holds an item post
 class Product {
   final String? id;
-  // Product properties
+  // String variable for the item name
   final String name;
+  // String variable for the description
   final String description;
+  // String variables for the category
   final String category;
+  // String variables for the subcategory
   final String subcategory;
+  // String variables for the username
   final String username;
+  // String variable for where the item was last seen
   final String location;
+  // String variable for the main photo link
   final String imageUrl;
+  // List variable for the available photo links
   final List<String> imageUrls;
+  // String variable for the post owner's Id
   final String? userId;
+  // Boolean variable for whether the item was found
   final bool isFound;
+  // DateTime variable for when the post was last updated
   final DateTime? updatedAt;
 
-  // Constructor for the product
+  // Product constructor
   Product({
     this.id,
     required this.name,
@@ -32,14 +42,18 @@ class Product {
            ? imageUrls
            : [imageUrl];
 
+  // Function to build an item post from a Supabase row
   factory Product.fromMap(Map<String, dynamic> row) {
+    // List variable for the available photo links
     final imageUrls = [
+      // Skip missing or blank photo links
       if ((row['image1_url'] as String?)?.trim().isNotEmpty == true)
         row['image1_url'] as String,
       if ((row['image2_url'] as String?)?.trim().isNotEmpty == true)
         row['image2_url'] as String,
     ];
 
+    // Use the first available photo as the main image
     return Product(
       id: row['id'] as String?,
       name: row['name'] as String? ?? 'Unnamed item',
@@ -56,6 +70,7 @@ class Product {
     );
   }
 
+  // Function to copy a post with a new status or time
   Product copyWith({bool? isFound, DateTime? updatedAt}) {
     return Product(
       id: id,
@@ -72,26 +87,4 @@ class Product {
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
-
-  // factory Product.fromJson(Map<String, dynamic> json) {
-  //   final rawUrls = json['imageUrls'] as List<dynamic>?;
-  //   List<String> urls = rawUrls?.map((e) => e.toString()).toList() ?? [];
-  //   if (urls.isEmpty && json['imageUrl'] != null) {
-  //     urls = [json['imageUrl'] as String];
-  //   }
-  //   final primary = json['imageUrl'] as String? ??
-  //       (urls.isNotEmpty ? urls.first : "");
-  //
-  //   return Product(
-  //     name: json['name'] as String? ?? 'Unnamed item',
-  //     description: json['description'] as String? ?? '',
-  //     category: json['category'] as String? ?? 'n/a',
-  //     subcategory: json['subcategory'] as String? ?? 'n/a',
-  //     username: json['username'] as String? ?? 'n/a',
-  //     location: json['location'] as String? ?? 'n/a',
-  //     imageUrl: primary,
-  //     imageUrls: urls,
-  //     isFound: json['isFound'] as bool? ?? false,
-  //   );
-  // }
 }

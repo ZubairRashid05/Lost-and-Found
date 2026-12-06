@@ -85,9 +85,9 @@ lib/
 
 ### Supabase account settings
 
-New accounts register with an email address and confirm it with a six-digit email OTP. All accounts sign in with username and password. Forgot-password recovery and email changes use verified email OTPs. The fixed admin account retains its existing email internally for authorization.
+The app sends verification codes by email for signup, password resets, and email changes. Users can sign in with their username and password. The fixed admin account retains its existing email for authorization.
 
-For the hosted project, enable Email provider confirmations, configure SMTP (Resend can be used as the SMTP provider), and apply `supabase/migrations/20261204210000_phone_accounts.sql`. Set the confirmation, recovery, and email-change templates to include `{{ .Token }}` so the app can verify OTPs. Usernames must be unique before applying the migration. Deploy the sign-in function with `supabase functions deploy username-login --no-verify-jwt` after linking the intended project. The function is used before a user has a session and verifies the password through Supabase Auth. Its service credentials stay on the server.
+For the hosted project, enable email confirmations and configure SMTP. Set the signup confirmation, password recovery, and email change templates to include `{{ .Token }}` so users can enter the code in the app. Username sign-in requires unique usernames and the deployed `username-login` Edge Function.
 
 ### Prerequisites
 * [Flutter SDK](https://docs.flutter.dev/get-started/install) (`>= 3.0.0`)

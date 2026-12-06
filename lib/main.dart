@@ -11,13 +11,15 @@ import 'package:lost_and_found/services/user_service.dart';
 import 'package:lost_and_found/widgets/notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-// controller to manage dark and light mode
+// ValueNotifier variable for light or dark mode
 final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.light);
 
-// Global navigator key to navigate to ChatPage from notification callbacks
+// GlobalKey variable for opening chats from notifications
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
+// Function to start the app
 Future<void> main() async {
+  // Let Flutter use platform features during startup
   WidgetsFlutterBinding.ensureInitialized();
 
   // Initialize Supabase credentials
@@ -34,6 +36,7 @@ Future<void> main() async {
       .then((_) => runApp(const MyApp()));
 }
 
+// Class that sets the theme and routes
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
@@ -43,8 +46,10 @@ class MyApp extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: themeNotifier,
       builder: (context, currentMode, child) {
+        // MaterialApp widget for the app theme and page routes
         return MaterialApp(
           title: 'Lost and Found',
+          // Share the navigator with the notification tap handler
           navigatorKey: navigatorKey,
           debugShowCheckedModeBanner: false,
           themeMode: currentMode,
@@ -54,6 +59,7 @@ class MyApp extends StatelessWidget {
               seedColor: Colors.lightBlueAccent,
             ),
             useMaterial3: true,
+            // Use the same font on the light and dark screens
             fontFamily: 'HelveticaNeue',
           ),
           // Dark Mode Theme
@@ -65,7 +71,9 @@ class MyApp extends StatelessWidget {
             useMaterial3: true,
             fontFamily: 'HelveticaNeue',
           ),
+          // Check the saved session when the app starts
           home: const AuthGate(),
+          // Match each route name to the page it opens
           routes: {
             AppRoutes.home: (context) => const Home(),
             AppRoutes.login: (context) => const LoginPage(),
@@ -80,14 +88,17 @@ class MyApp extends StatelessWidget {
   }
 }
 
-// Check if the user is signed in or not
+// Class that picks the first screen
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
   @override
   Widget build(BuildContext context) {
+    // Session variable for the saved login session
     final session = UserService.currentSession;
+    // Open the main screen if the user is signed in
     if (session != null) {
+      // Start listening for chat notifications for the signed-in user
       ChatNotificationService.listenForIncomingMessages();
       return const NavBar();
     }

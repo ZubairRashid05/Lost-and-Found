@@ -6,7 +6,7 @@ import 'package:lost_and_found/services/user_service.dart';
 import 'package:lost_and_found/services/product_service.dart';
 import 'package:lost_and_found/pages/create.dart';
 
-// User profile screen showing current user details and user-created posts.
+// Class that shows the signed-in user's details and posts
 class Profile extends StatefulWidget {
   const Profile({super.key});
 
@@ -15,7 +15,9 @@ class Profile extends StatefulWidget {
 }
 
 class _Profile extends State<Profile> {
+  // List variable for the user's posts
   List<Product> products = [];
+  // Boolean variable for whether posts are loading
   bool isLoading = true;
 
   @override
@@ -24,19 +26,24 @@ class _Profile extends State<Profile> {
     loadData();
   }
 
+  // Function to load the posts created by this user
   Future<void> loadData() async {
     try {
       final loadedProducts = await ProductService.getCurrentUserProducts();
+      // Show lost posts first, newest in each group
       loadedProducts.sort((a, b) {
+        // When the found statuses differ, put the lost post first
         if (a.isFound != b.isFound) {
           return a.isFound ? 1 : -1;
         }
 
+        // DateTime variable for the first post's update time or a default old date
         final aUpdated = a.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
         final bUpdated = b.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
         return bUpdated.compareTo(aUpdated);
       });
 
+      // Update the list if the profile is still open
       if (mounted) {
         setState(() {
           products = loadedProducts;
@@ -53,30 +60,42 @@ class _Profile extends State<Profile> {
     }
   }
 
+  // Function to show the user information, settings button, and posts
   @override
   Widget build(BuildContext context) {
+    // Boolean variable for whether the theme is dark
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currentUser = UserService.currentUser;
-    final userEmail = currentUser?.contact ?? 'No contact found';
+    // String variable for the user's email or a fallback label
+    final email = currentUser?.email ?? '';
+    final userEmail = email.isEmpty ? 'No email found' : email;
     final userUsername = currentUser?.username.isNotEmpty == true
         ? currentUser!.username
         : 'No username found';
 
+    // Scaffold widget for the profile screen
     return Scaffold(
+      // AppBar widget for the profile title
       appBar: AppBar(title: const Text("Your Profile")),
+      // RefreshIndicator widget to reload posts when the user pulls down
       body: RefreshIndicator(
         onRefresh: loadData,
         child: ListView(
+          // Allow pull-to-refresh even if there are only a few posts
           physics: const AlwaysScrollableScrollPhysics(),
+          // Space at the top and sides of the profile list
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
           children: [
             // Profile User Info Card
             Container(
+              // Space inside the user info card
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: isDark ? Colors.grey.shade900 : Colors.grey.shade200,
+                // Round the corners of the profile card
                 borderRadius: BorderRadius.circular(12),
               ),
+              // Row widget for the avatar, user info, and settings button
               child: Row(
                 children: [
                   CircleAvatar(
@@ -84,9 +103,13 @@ class _Profile extends State<Profile> {
                     backgroundColor: Colors.lightBlueAccent.shade700,
                     child: Icon(Icons.person, size: 20, color: Colors.white),
                   ),
+                  // Space between the avatar and user info
                   const SizedBox(width: 16),
+                  // Let the user info fill the space between the avatar and settings button
                   Expanded(
+                    // Column widget to put the email under the username
                     child: Column(
+                      // Line up the username and email on the left
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -109,6 +132,7 @@ class _Profile extends State<Profile> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.settings),
+                    // Open settings from the profile card
                     onPressed: () async {
                       await Navigator.push(
                         context,
@@ -116,6 +140,7 @@ class _Profile extends State<Profile> {
                           builder: (context) => const Settings(),
                         ),
                       );
+                      // Refresh the profile after the user returns from settings
                       if (mounted) {
                         setState(() {});
                         await loadData();
@@ -139,11 +164,13 @@ class _Profile extends State<Profile> {
             const SizedBox(height: 16),
             isLoading
                 ? const Padding(
+                    // Space above and below the loading spinner
                     padding: EdgeInsets.symmetric(vertical: 40),
                     child: Center(child: CircularProgressIndicator()),
                   )
                 : products.isEmpty
                 ? Padding(
+                    // Space above and below the message for an empty list
                     padding: const EdgeInsets.symmetric(vertical: 40),
                     child: Center(
                       child: Text(
@@ -156,21 +183,28 @@ class _Profile extends State<Profile> {
                     ),
                   )
                 : SafeArea(
+                    // Scroll view for the user's posts
                     child: SingleChildScrollView(
                       scrollDirection: Axis.vertical,
+                      // Column widget to stack the post cards
                       child: Column(
                         spacing: 15,
                         children: [
+                          // Add a card for each post owned by this user
                           for (var x in products)
+                            // Stack widget to put the edit button on top of its post card
                             Stack(
                               children: [
                                 ProductCard(product: x),
+                                // Offer editing while the item is still marked as lost
                                 if (!x.isFound)
                                   Positioned(
                                     top: 8,
                                     right: 8,
                                     child: ElevatedButton(
+                                      // Open this post in the edit form
                                       onPressed: () async {
+                                        // Boolean variable for whether the edit screen changed the post
                                         final didUpdate =
                                             await Navigator.push<bool>(
                                               context,
@@ -180,12 +214,14 @@ class _Profile extends State<Profile> {
                                               ),
                                             );
 
+                                        // Reload the posts if the edit page reports a change
                                         if (didUpdate == true && mounted) {
                                           await loadData();
                                         }
                                       },
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: Colors.green,
+                                        // Space inside the edit button
                                         padding: const EdgeInsets.symmetric(
                                           vertical: 5,
                                         ),
