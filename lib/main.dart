@@ -30,6 +30,7 @@ Future<void> main() async {
 
   // Initialize local system notifications
   await initNotifications();
+  ChatNotificationService.start();
 
   // Setup preferred orientations and launch application
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp])
@@ -88,20 +89,17 @@ class MyApp extends StatelessWidget {
   }
 }
 
-// Class that picks the first screen
+// Check if the user is signed in or not
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // Session variable for the saved login session
     final session = UserService.currentSession;
-    // Open the main screen if the user is signed in
     if (session != null) {
-      // Start listening for chat notifications for the signed-in user
-      ChatNotificationService.listenForIncomingMessages();
       return const NavBar();
     }
     return const LoginPage();
   }
 }
+

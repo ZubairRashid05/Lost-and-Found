@@ -81,8 +81,9 @@ class _Request extends State<Request> {
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
 
-  // Boolean variable for whether a save or delete is running
+  // Boolean variable for whether a save is running
   bool _isLoading = false;
+  String? _loadedDraftId;
   // String variable for the selected category
   String? _selectedCategory;
   String? _selectedSubcategory;
@@ -172,6 +173,7 @@ class _Request extends State<Request> {
   // Function to clear the form
   void _clearForm() {
     setState(() {
+      _loadedDraftId = null;
       _nameController.clear();
       _descriptionController.clear();
       _selectedCategory = null;
@@ -206,7 +208,7 @@ class _Request extends State<Request> {
 
     // RequestDraft variable for the draft made from the form
     final draft = RequestDraft(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      id: _loadedDraftId ?? DateTime.now().microsecondsSinceEpoch.toString(),
       title: title,
       description: description,
       category: _selectedCategory,
@@ -238,6 +240,7 @@ class _Request extends State<Request> {
     if (draft == null || !mounted) return;
 
     setState(() {
+      _loadedDraftId = draft.id;
       _nameController.text = draft.title;
       _descriptionController.text = draft.description;
       _selectedCategory = draft.category;
@@ -376,6 +379,7 @@ class _Request extends State<Request> {
       return;
     }
     _formKey.currentState!.save();
+    final draftId = _loadedDraftId;
 
     setState(() {
       _isLoading = true;
@@ -384,13 +388,25 @@ class _Request extends State<Request> {
     try {
       await savePost();
 
+      var draftCleanupFailed = false;
+      if (widget.productToEdit == null && draftId != null) {
+        try {
+          await DraftStorage.delete(draftId);
+        } catch (error) {
+          debugPrint('Could not remove published draft: $error');
+          draftCleanupFailed = true;
+        }
+      }
+
       // Stop if the form closed during saving
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             widget.productToEdit == null
-                ? 'Post created successfully!'
+                ? (draftCleanupFailed
+                      ? 'Post published, but the draft could not be removed.'
+                      : 'Post created successfully!')
                 : 'Post updated successfully!',
           ),
         ),
@@ -417,53 +433,48 @@ class _Request extends State<Request> {
     }
   }
 
-  // Function to confirm and delete a post
-  Future<void> _deletePost() async {
+  Future<void> _markAsFound() async {
     final product = widget.productToEdit;
-    // Confirm deletion only if the post has an Id
-    if (product?.id == null) return;
+    final productId = product?.id;
+    if (_isLoading || productId == null || product?.isFound == true) return;
 
-    // Boolean variable for whether the user confirmed deletion
-    final shouldDelete = await showDialog<bool>(
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete post?'),
+        title: const Text('Mark item as found?'),
         content: const Text(
-          'This will permanently delete your post. This action cannot be undone.',
+          'This will remove the post from the lost items feed and return you '
+          'to your profile. Any unsaved edits will be discarded.',
         ),
         actions: [
           TextButton(
-            // Close the dialog without deleting the post
             onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           FilledButton(
-            // Return yes so the form can delete the post
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Delete'),
+            child: const Text('Mark as found'),
           ),
         ],
       ),
     );
 
-    // Stop if the user cancels or the form closes
-    if (shouldDelete != true || !mounted) return;
+    if (confirmed != true || !mounted || _isLoading) return;
 
     setState(() => _isLoading = true);
     try {
-      await ProductService.deleteProduct(product!.id!);
-      // Go back if the form is still open
+      await ProductService.updateProduct(productId, {'is_found': true});
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Post deleted successfully.')),
+        const SnackBar(content: Text('Item marked as found.')),
       );
       Navigator.pop(context, true);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not delete post: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not mark item as found: $error')),
+      );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -478,24 +489,23 @@ class _Request extends State<Request> {
       appBar: AppBar(
         title: Text(widget.productToEdit == null ? "Create" : "Edit"),
         actions: [
-          // Show Delete for edits and draft buttons for new posts
-          if (widget.productToEdit != null)
-            IconButton(
-              // Disable Delete while the form is busy
-              onPressed: _isLoading ? null : _deletePost,
-              tooltip: 'Delete post',
-              icon: const Icon(Icons.delete_outline, color: Colors.red),
+          if (widget.productToEdit?.id != null &&
+              widget.productToEdit?.isFound == false)
+            TextButton.icon(
+              onPressed: _isLoading ? null : _markAsFound,
+              icon: const Icon(Icons.check_circle_outline),
+              label: const Text('Mark as found'),
             ),
           if (widget.productToEdit == null) ...[
             TextButton.icon(
               // Save what is entered without publishing
-              onPressed: _saveDraft,
+              onPressed: _isLoading ? null : _saveDraft,
               icon: const Icon(Icons.save_outlined),
               label: const Text('Save draft'),
             ),
             TextButton.icon(
               // Open the list of saved drafts
-              onPressed: _openDrafts,
+              onPressed: _isLoading ? null : _openDrafts,
               icon: const Icon(Icons.drafts_sharp),
               label: const Text('Open drafts'),
             ),

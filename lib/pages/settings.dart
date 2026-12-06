@@ -87,15 +87,21 @@ class _SettingsState extends State<Settings> {
       await action();
     } on AuthException catch (error) {
       _message(
-        error.code == 'reauthentication_needed'
+        UserService.isConnectionError(error)
+            ? UserService.connectionErrorMessage
+            : error.code == 'reauthentication_needed'
             ? 'Verify your identity before changing this setting.'
             : UserService.friendlyAuthError(
                 error,
                 fallback: 'We couldn’t save your changes. Please try again.',
               ),
       );
-    } catch (_) {
-      _message('Could not save your changes. Please try again.');
+    } catch (error) {
+      _message(
+        UserService.isConnectionError(error)
+            ? UserService.connectionErrorMessage
+            : 'Could not save your changes. Please try again.',
+      );
     } finally {
       // Turn the controls back on if settings is open
       if (mounted) setState(() => _saving = false);

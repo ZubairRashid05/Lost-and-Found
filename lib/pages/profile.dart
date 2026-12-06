@@ -19,6 +19,7 @@ class _Profile extends State<Profile> {
   List<Product> products = [];
   // Boolean variable for whether posts are loading
   bool isLoading = true;
+  final Set<String> _deletingPostIds = {};
 
   @override
   void initState() {
@@ -57,6 +58,55 @@ class _Profile extends State<Profile> {
           isLoading = false;
         });
       }
+    }
+  }
+
+  Future<void> _deletePost(Product product) async {
+    final id = product.id;
+    if (id == null || _deletingPostIds.contains(id)) return;
+
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete post?'),
+        content: const Text(
+          'This will permanently delete your post. This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldDelete != true || !mounted || _deletingPostIds.contains(id)) {
+      return;
+    }
+
+    setState(() => _deletingPostIds.add(id));
+    try {
+      await ProductService.deleteProduct(id);
+      if (!mounted) return;
+
+      setState(() => products.removeWhere((post) => post.id == id));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Post deleted successfully.')),
+      );
+      await loadData();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not delete post: $error')));
+    } finally {
+      if (mounted) setState(() => _deletingPostIds.remove(id));
     }
   }
 
@@ -192,10 +242,31 @@ class _Profile extends State<Profile> {
                         children: [
                           // Add a card for each post owned by this user
                           for (var x in products)
-                            // Stack widget to put the edit button on top of its post card
+                            // Stack widget to put post actions on top of its card
                             Stack(
                               children: [
                                 ProductCard(product: x),
+                                Positioned(
+                                  top: 8,
+                                  right: x.isFound ? 8 : 80,
+                                  child: ElevatedButton(
+                                    onPressed: x.id == null ||
+                                            _deletingPostIds.contains(x.id)
+                                        ? null
+                                        : () => _deletePost(x),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.red,
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 5,
+                                        horizontal: 15,
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      "Delete",
+                                      style: TextStyle(color: Colors.white),
+                                    ),
+                                  ),
+                                ),
                                 // Offer editing while the item is still marked as lost
                                 if (!x.isFound)
                                   Positioned(
@@ -203,25 +274,26 @@ class _Profile extends State<Profile> {
                                     right: 8,
                                     child: ElevatedButton(
                                       // Open this post in the edit form
-                                      onPressed: () async {
-                                        // Boolean variable for whether the edit screen changed the post
-                                        final didUpdate =
-                                            await Navigator.push<bool>(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (_) =>
-                                                    Request(productToEdit: x),
-                                              ),
-                                            );
+                                      onPressed: _deletingPostIds.contains(x.id)
+                                          ? null
+                                          : () async {
+                                              // Boolean variable for whether the edit screen changed the post
+                                              final didUpdate =
+                                                  await Navigator.push<bool>(
+                                                    context,
+                                                    MaterialPageRoute(
+                                                      builder: (_) =>
+                                                          Request(productToEdit: x),
+                                                    ),
+                                                  );
 
-                                        // Reload the posts if the edit page reports a change
-                                        if (didUpdate == true && mounted) {
-                                          await loadData();
-                                        }
-                                      },
+                                              // Reload the posts if the edit page reports a change
+                                              if (didUpdate == true && mounted) {
+                                                await loadData();
+                                              }
+                                            },
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: Colors.green,
-                                        // Space inside the edit button
                                         padding: const EdgeInsets.symmetric(
                                           vertical: 5,
                                         ),

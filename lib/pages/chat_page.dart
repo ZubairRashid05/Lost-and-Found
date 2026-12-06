@@ -209,9 +209,15 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     } catch (error) {
       // Display snackbar notification if sending fails
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not send message: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            UserService.isConnectionError(error)
+                ? UserService.connectionErrorMessage
+                : 'Could not send message. Please try again.',
+          ),
+        ),
+      );
     } finally {
       // Reset sending state back to false
       if (mounted) setState(() => _isSending = false);
@@ -254,9 +260,15 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       _scrollToBottom();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not send image: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            UserService.isConnectionError(error)
+                ? UserService.connectionErrorMessage
+                : 'Could not send image. Please try again.',
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isSending = false);
     }

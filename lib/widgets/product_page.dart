@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lost_and_found/app_routes.dart';
 import 'package:lost_and_found/model/product.dart';
 import 'package:lost_and_found/pages/chat_page.dart';
+import 'package:lost_and_found/services/product_service.dart';
 import 'package:lost_and_found/services/user_service.dart';
 import 'package:lost_and_found/widgets/app_image.dart';
 import 'package:photo_view/photo_view.dart';
@@ -21,9 +22,12 @@ class ProductPage extends StatefulWidget {
 class _ProductPageState extends State<ProductPage> {
   // Integer variable for the current photo number
   int _activePageIndex = 0;
+  bool _checkingPost = false;
 
   // Function to open a chat with the post owner
   Future<void> _messageOwner() async {
+    if (_checkingPost) return;
+
     // UserProfile variable for the user viewing the post
     final currentUser = UserService.currentUser;
     final ownerId = widget.product.userId;
@@ -39,7 +43,11 @@ class _ProductPageState extends State<ProductPage> {
     }
 
     // Stop if the owner Id or post Id is missing
-    if (ownerId == null || productId == null) {
+    if (productId == null) {
+      _showMessage('This post is no longer available.');
+      return;
+    }
+    if (ownerId == null) {
       _showMessage('This product does not have an owner yet.');
       return;
     }
@@ -50,8 +58,20 @@ class _ProductPageState extends State<ProductPage> {
       return;
     }
 
+    setState(() => _checkingPost = true);
     try {
+      final isFound = await ProductService.getFoundStatus(productId);
       if (!mounted) return;
+
+      if (isFound == null) {
+        _showMessage('This post is no longer available. It may have been deleted.');
+        return;
+      }
+      if (isFound) {
+        _showMessage('This item has already been marked as found.');
+        return;
+      }
+
       await Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -59,7 +79,13 @@ class _ProductPageState extends State<ProductPage> {
         ),
       );
     } catch (error) {
-      _showMessage('Could not start conversation: $error');
+      _showMessage(
+        UserService.isConnectionError(error)
+            ? UserService.connectionErrorMessage
+            : 'Could not check this post. Please try again.',
+      );
+    } finally {
+      if (mounted) setState(() => _checkingPost = false);
     }
   }
 
@@ -387,7 +413,7 @@ class _ProductPageState extends State<ProductPage> {
                       width: double.infinity,
                       child: ElevatedButton.icon(
                         // Start a chat with the owner from the post details
-                        onPressed: _messageOwner,
+                        onPressed: _checkingPost ? null : _messageOwner,
                         icon: const Icon(Icons.chat_bubble_outline),
                         label: const Text('Message Owner'),
                       ),

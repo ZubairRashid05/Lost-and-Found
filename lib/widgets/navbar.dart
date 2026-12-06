@@ -161,6 +161,7 @@ class _NavBar extends State<NavBar> with WidgetsBindingObserver {
   void _onPageChanged(int index) {
     // Change the highlight if the tab changed
     if (_selectedPage != index) {
+      FocusManager.instance.primaryFocus?.unfocus();
       setState(() => _selectedPage = index);
     }
   }

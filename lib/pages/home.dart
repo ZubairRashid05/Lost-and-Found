@@ -27,6 +27,7 @@ class _HomeState extends State<Home> {
   int _crossAxisCount = 2;
   // String variable for the search text
   String _searchQuery = '';
+  final _searchFocusNode = FocusNode();
   // String variable for the location filter, with All as the default
   String _selectedLocation = 'All';
   String _selectedCategory = 'All';
@@ -69,6 +70,12 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _searchFocusNode.dispose();
+    super.dispose();
   }
 
   // Function to load posts and update the screen
@@ -589,6 +596,8 @@ class _HomeState extends State<Home> {
                     // Expanded widget to give the search box the space beside the filter button
                     Expanded(
                       child: TextField(
+                        focusNode: _searchFocusNode,
+                        onTapOutside: (_) => _searchFocusNode.unfocus(),
                         onChanged: (value) {
                           // Run the search again when the text changes
                           _searchQuery = value;
@@ -718,6 +727,7 @@ class _HomeState extends State<Home> {
 
   // Function to display the details for the selected product
   void showProductDetails(Product product) {
+    _searchFocusNode.unfocus();
     Navigator.push(
       context,
       MaterialPageRoute<void>(

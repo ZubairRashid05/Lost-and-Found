@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:lost_and_found/model/user.dart';
 import 'package:lost_and_found/services/chat_service.dart';
@@ -5,6 +8,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 // Class that handles sign-in and account changes
 class UserService {
+  static const connectionErrorMessage =
+      'Couldn’t connect. Check your Wi-Fi or mobile data and try again.';
+
+  static bool isConnectionError(Object error) =>
+      error is SocketException ||
+      error is TimeoutException ||
+      (error is AuthRetryableFetchException && error.statusCode == null);
+
   static const _adminEmail = 'admin@gmail.com';
   static const _adminUsername = 'admin';
   static final _supabase = Supabase.instance.client;
@@ -171,6 +182,8 @@ class UserService {
     Object error, {
     String fallback = 'Something went wrong. Please try again.',
   }) {
+    if (isConnectionError(error)) return connectionErrorMessage;
+
     // Check the error from the sign-in function
     if (error is FunctionException) {
       // Ask the user to wait if there were too many tries
@@ -200,7 +213,8 @@ class UserService {
       return 'Username/email or password is incorrect.';
     }
     // Tell the user if the email is taken
-    if (code.contains('user_already_exists') ||
+    if (code == 'email_exists' ||
+        code.contains('user_already_exists') ||
         message.contains('already registered') ||
         message.contains('already exists')) {
       return 'An account with this email already exists.';

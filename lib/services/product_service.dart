@@ -25,6 +25,16 @@ class ProductService {
         .toList();
   }
 
+  static Future<bool?> getFoundStatus(String productId) async {
+    final row = await _supabase
+        .from('products')
+        .select('is_found')
+        .eq('id', productId)
+        .maybeSingle()
+        .timeout(const Duration(seconds: 10));
+    return row == null ? null : (row['is_found'] as bool? ?? false);
+  }
+
   // Function to load all posts for the admin
   static Future<List<Product>> getAllProducts() async {
     // List variable for all post rows for the admin
