@@ -79,6 +79,9 @@ class _ManageUsersPageState extends State<ManageUsersPage> {
           : 'Are you sure you want to unsuspend ${user.username}? They will be able to sign in again.',
       confirmLabel: suspended ? 'Suspend' : 'Unsuspend',
       confirmColor: suspended ? Colors.redAccent : Colors.green,
+      confirmForegroundColor: Theme.of(context).brightness == Brightness.dark
+          ? Colors.white
+          : null,
     );
 
     // Keep the same status if the admin cancels
