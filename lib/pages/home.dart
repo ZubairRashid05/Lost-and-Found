@@ -78,6 +78,13 @@ class _HomeState extends State<Home> {
     super.dispose();
   }
 
+  // Refresh the account details before showing the navigation drawer
+  Future<void> _refreshDrawerAccount() async {
+    await UserService.refreshAccount();
+    if (!mounted) return;
+    setState(() {});
+  }
+
   // Function to load posts and update the screen
   Future<void> _loadData() async {
     // Skip a new load if a refresh is already running
@@ -396,6 +403,10 @@ class _HomeState extends State<Home> {
 
     // Scaffold widget for the feed, top bar, and side menu
     return Scaffold(
+      // Reload the signed-in user's details whenever the drawer opens
+      onDrawerChanged: (isOpened) {
+        if (isOpened) _refreshDrawerAccount();
+      },
       // AppBar widget for the app title and grid button
       appBar: AppBar(
         title: const Text("Lost & Found"),

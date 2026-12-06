@@ -107,8 +107,7 @@ class _SignupPageState extends State<SignupPage> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(authSnackBar(message));
   }
 
   // Function to show the signup form or code field

@@ -22,7 +22,6 @@ class _SettingsState extends State<Settings> {
   final _email = TextEditingController(text: UserService.authUser?.email);
   // TextEditingController variable for the code field for the new email
   final _emailCode = TextEditingController();
-  final _oldEmailCode = TextEditingController();
   // TextEditingController variable for the current password field
   final _currentPassword = TextEditingController();
   final _password = TextEditingController();
@@ -62,7 +61,6 @@ class _SettingsState extends State<Settings> {
       _username,
       _email,
       _emailCode,
-      _oldEmailCode,
       _currentPassword,
       _password,
       _confirmPassword,
@@ -172,9 +170,7 @@ class _SettingsState extends State<Settings> {
         await UserService.updateEmail(email);
         if (mounted) {
           setState(() => _pendingEmail = email);
-          _message(
-            'Enter the code sent to the new email. If secure email change is enabled, enter the old-email code too.',
-          );
+          _message('Enter the code sent to the new email.');
         }
         return;
       }
@@ -189,22 +185,12 @@ class _SettingsState extends State<Settings> {
     if (pending == null) return;
     // String variable for the new email code with spaces trimmed
     final newCode = _emailCode.text.trim();
-    final oldCode = _oldEmailCode.text.trim();
     // Require the new email code to contain digits only
     if (newCode.isEmpty || !RegExp(r'^\d+$').hasMatch(newCode)) {
       _message('Enter the numeric verification code sent to the new email.');
       return;
     }
     await _save(() async {
-      final oldEmail = UserService.authUser?.email;
-      // Check the old email code first if one was entered
-      if (oldCode.isNotEmpty && oldEmail != null) {
-        await UserService.verifyEmailOtp(
-          oldEmail,
-          oldCode,
-          type: OtpType.emailChange,
-        );
-      }
       // Verify the new email address with its code
       await UserService.verifyEmailOtp(
         pending,
@@ -216,7 +202,6 @@ class _SettingsState extends State<Settings> {
       // Clear the pending email and reset the verification fields
       setState(() => _pendingEmail = null);
       _emailCode.clear();
-      _oldEmailCode.clear();
       _email.text = UserService.authUser?.email ?? pending;
       _message('Email address updated.');
     });
@@ -295,16 +280,7 @@ class _SettingsState extends State<Settings> {
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
                   labelText: 'New email verification code',
-                  helperText: 'Enter the code from the new email. A separate current-email code may also be required.',
-                ),
-              ),
-              TextFormField(
-                controller: _oldEmailCode,
-                enabled: enabled,
-                // Use the number keyboard for the current email code
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Current email code (if requested)',
+                  helperText: 'Enter the code from the new email.',
                 ),
               ),
               OutlinedButton(
@@ -315,6 +291,7 @@ class _SettingsState extends State<Settings> {
             ],
             const SizedBox(height: 16),
             TextFormField(
+              key: const ValueKey('masked-password-field'),
               // Use a fixed password mask for the collapsed field
               initialValue: '******',
               enabled: enabled,

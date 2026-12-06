@@ -22,9 +22,11 @@ class DraftProductCard extends StatelessWidget {
   // Function to show a draft and its photo
   @override
   Widget build(BuildContext context) {
-    // Boolean variable for whether the first draft photo still exists
-    final hasImage =
-        draft.imagePath != null && File(draft.imagePath!).existsSync();
+    // List variable for the draft photos that still exist on the device
+    final imagePaths = [draft.imagePath, draft.imagePath2]
+        .whereType<String>()
+        .where((path) => path.isNotEmpty && File(path).existsSync())
+        .toList();
 
     // Card widget for one saved draft
     return Card(
@@ -39,11 +41,23 @@ class DraftProductCard extends StatelessWidget {
           width: 72,
           height: 72,
           // Show the saved photo or a draft icon
-          child: hasImage
-              ? AppImage(source: draft.imagePath!, fit: BoxFit.cover)
-              : const ColoredBox(
+          child: imagePaths.isEmpty
+              ? const ColoredBox(
                   color: Color(0xFFEAF5FA),
                   child: Icon(Icons.drafts_outlined, size: 32),
+                )
+              : imagePaths.length == 1
+              ? AppImage(source: imagePaths.first, fit: BoxFit.cover)
+              : Row(
+                  children: [
+                    Expanded(
+                      child: AppImage(source: imagePaths[0], fit: BoxFit.cover),
+                    ),
+                    const SizedBox(width: 2),
+                    Expanded(
+                      child: AppImage(source: imagePaths[1], fit: BoxFit.cover),
+                    ),
+                  ],
                 ),
         ),
         title: Text(
@@ -53,11 +67,24 @@ class DraftProductCard extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
-        subtitle: Text(
-          draft.description.isEmpty ? 'No description yet' : draft.description,
-          // Show up to two lines of the draft description
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _detail(
+                'Description',
+                draft.description.isEmpty
+                    ? 'No description yet'
+                    : draft.description,
+                maxLines: 2,
+              ),
+              _detail('Category', draft.category ?? 'Not selected'),
+              _detail('Subcategory', draft.subcategory ?? 'Not selected'),
+              _detail('Location', draft.location ?? 'No location'),
+            ],
+          ),
         ),
         // Put the delete button at the end of the tile
         trailing: IconButton(
@@ -71,4 +98,15 @@ class DraftProductCard extends StatelessWidget {
       ),
     );
   }
+
+  // Function to show one saved draft detail with its label
+  Widget _detail(String label, String value, {int maxLines = 1}) => Padding(
+    padding: const EdgeInsets.only(bottom: 2),
+    child: Text(
+      '$label: $value',
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 12),
+    ),
+  );
 }

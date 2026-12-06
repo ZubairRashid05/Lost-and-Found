@@ -21,6 +21,10 @@ class AppSearchField extends StatelessWidget {
     return TextField(
       // Send changes in search text back to the page
       onChanged: onChanged,
+      // Prevent the device password manager from treating searches as login fields
+      autofillHints: const <String>[],
+      enableSuggestions: false,
+      autocorrect: false,
       decoration: InputDecoration(
         hintText: hintText,
         prefixIcon: const Icon(Icons.search),
