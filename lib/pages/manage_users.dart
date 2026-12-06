@@ -128,7 +128,7 @@ class _ManageUsersPageState extends State<ManageUsersPage> {
       child: Scaffold(
         // AppBar widget with the page title and search field
         appBar: AppBar(
-          title: const Text('Admin Users'),
+          title: const Text('Manage Users'),
           bottom: PreferredSize(
             // Reserve space under the title for search
             preferredSize: const Size.fromHeight(68),

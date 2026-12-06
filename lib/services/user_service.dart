@@ -203,6 +203,9 @@ class UserService {
     // String variable for the error code in lowercase
     final code = (error.code ?? '').toLowerCase();
     final message = error.message.toLowerCase();
+    if (_isSuspensionError(code) || _isSuspensionError(message)) {
+      return 'Your account has been suspended.';
+    }
     // Handle Auth rate limits by asking the user to wait
     if (code.contains('rate') || code.contains('too_many')) {
       return 'Too many attempts. Please wait and try again.';
@@ -241,6 +244,19 @@ class UserService {
     return fallback;
   }
 
+  static bool _isSuspensionError(Object? details) {
+    if (details is Map) {
+      return ['code', 'error_code', 'error', 'message', 'msg']
+          .any((key) => _isSuspensionError(details[key]));
+    }
+    if (details is! String) return false;
+    final message = details.toLowerCase();
+    return message.contains('account_suspended') ||
+        message.contains('user_banned') ||
+        message.contains('user is banned') ||
+        message.contains('suspended');
+  }
+
   // Function to sign in with the entered login details
   static Future<void> signInWithUsername(
     String username,
@@ -253,12 +269,18 @@ class UserService {
       );
       // Dynamic variable for the reply that may contain a refresh token
       final data = result.data;
+      if (_isSuspensionError(data)) {
+        throw const AuthException('Your account has been suspended.');
+      }
       final refreshToken = data is Map ? data['refresh_token'] : null;
       // Use the returned refresh token to start a Supabase session
       // Stop sign-in if there is no refresh token
       if (refreshToken is! String) throw const AuthException('Sign-in failed.');
       await _supabase.auth.setSession(refreshToken);
     } on FunctionException catch (error) {
+      if (_isSuspensionError(error.details)) {
+        throw const AuthException('Your account has been suspended.');
+      }
       // Show a wait message for too many tries
       if (error.status == 429) {
         throw const AuthException('Too many attempts. Try again later.');

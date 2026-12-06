@@ -79,7 +79,13 @@ class _Profile extends State<Profile> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor:
+                  Theme.of(dialogContext).brightness == Brightness.dark
+                  ? Colors.white
+                  : null,
+            ),
             child: const Text('Delete'),
           ),
         ],

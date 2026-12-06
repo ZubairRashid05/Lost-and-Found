@@ -156,7 +156,11 @@ class _LoginPageState extends State<LoginPage> {
       // End the session when the account has been suspended
       if (await UserService.isCurrentUserSuspended()) {
         await UserService.signOutAllDevices();
-        throw const AuthException('This account has been suspended.');
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          authSnackBar('Your account has been suspended.'),
+        );
+        return;
       }
 
       // Skip navigation if the login page closed
