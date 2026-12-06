@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lost_and_found/app_routes.dart';
-import 'package:lost_and_found/main.dart';
 import 'package:lost_and_found/model/user.dart';
-import 'package:lost_and_found/pages/settings.dart';
 import 'package:lost_and_found/services/user_service.dart';
 import 'package:lost_and_found/widgets/common_widgets.dart';
 
@@ -111,14 +108,6 @@ class _ManageUsersPageState extends State<ManageUsersPage> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  // Function to sign out and return to the login screen
-  Future<void> _signOut() async {
-    Navigator.pop(context);
-    await UserService.signOut();
-    if (!mounted) return;
-    Navigator.pushNamedAndRemoveUntil(context, AppRoutes.login, (_) => false);
-  }
-
   // Function to show the accounts and admin actions
   @override
   Widget build(BuildContext context) {
@@ -126,7 +115,7 @@ class _ManageUsersPageState extends State<ManageUsersPage> {
     if (!UserService.isAdmin) {
       // Scaffold widget for the admin access message
       return Scaffold(
-        appBar: AppBar(title: const Text('Admin Users')),
+        appBar: AppBar(title: const Text('Manage Users')),
         body: const Center(child: Text('Admin access required.')),
       );
     }
@@ -153,75 +142,6 @@ class _ManageUsersPageState extends State<ManageUsersPage> {
                 onChanged: (value) => setState(() => _searchQuery = value),
               ),
             ),
-          ),
-        ),
-        drawer: Drawer(
-          // ListView widget so the admin menu can scroll
-          child: ListView(
-            // Remove extra space above the drawer header
-            padding: EdgeInsets.zero,
-            children: [
-              SizedBox(
-                height: 120,
-                child: DrawerHeader(
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  child: const Align(
-                    alignment: Alignment.bottomLeft,
-                    child: Text(
-                      'Admin Panel',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              ValueListenableBuilder<ThemeMode>(
-                valueListenable: themeNotifier,
-                builder: (context, currentMode, child) {
-                  final isDarkMode = currentMode == ThemeMode.dark;
-                  return SwitchListTile(
-                    title: const Text('Dark Mode'),
-                    secondary: Icon(
-                      isDarkMode ? Icons.dark_mode : Icons.light_mode,
-                    ),
-                    value: isDarkMode,
-                    // Update the app theme when the admin flips the switch
-                    onChanged: (value) {
-                      themeNotifier.value = value
-                          ? ThemeMode.dark
-                          : ThemeMode.light;
-                    },
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.settings_outlined),
-                title: const Text('Profile Settings'),
-                // Open settings and refresh the user list when it closes
-                onTap: () async {
-                  Navigator.pop(context);
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const Settings()),
-                  );
-                  if (mounted) await _loadUsers();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.logout, color: Colors.redAccent),
-                title: const Text(
-                  'Sign Out',
-                  style: TextStyle(color: Colors.redAccent),
-                ),
-                // Sign out from the user management menu
-                onTap: _signOut,
-              ),
-            ],
           ),
         ),
         // Show a spinner, an empty message, or the user list

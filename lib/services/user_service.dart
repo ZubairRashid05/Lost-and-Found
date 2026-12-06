@@ -162,9 +162,10 @@ class UserService {
         .eq('user_id', user.id);
   }
 
-  // Function to check whether the email has the expected format
-  static bool isEmail(String value) =>
-      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value);
+  // Function to check whether the email has a valid domain format
+  static bool isEmail(String value) => RegExp(
+    r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$",
+  ).hasMatch(value.trim());
 
   static const passwordRequirementsMessage =
       'Password must be at least 8 characters and include an uppercase letter, a lowercase letter, a number, and a symbol.';

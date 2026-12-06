@@ -247,7 +247,7 @@ class _ManagePostsPageState extends State<ManagePostsPage> {
       child: Scaffold(
         // AppBar widget for the title and search field
         appBar: AppBar(
-          title: const Text('Admin Posts'),
+          title: const Text('Manage Posts'),
           bottom: PreferredSize(
             // Reserve space under the title for search
             preferredSize: const Size.fromHeight(68),
@@ -375,7 +375,11 @@ class _ManagePostsPageState extends State<ManagePostsPage> {
                                     // Start the delete flow for this post
                                     onPressed: () => _deleteProduct(product),
                                     style: TextButton.styleFrom(
-                                      foregroundColor: Colors.red,
+                                      foregroundColor:
+                                          Theme.of(context).brightness ==
+                                              Brightness.dark
+                                          ? Colors.white
+                                          : Colors.red,
                                     ),
                                     icon: const Icon(Icons.delete_outline),
                                     label: const Text('Delete'),

@@ -96,7 +96,7 @@ class _Request extends State<Request> {
   String? selectedImageUrl2;
 
   // GlobalKey variable for checking the form before saving
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   // Map variable for subcategories for each category
   final Map<String, List<String>> categories = {
@@ -173,6 +173,8 @@ class _Request extends State<Request> {
   // Function to clear the form
   void _clearForm() {
     setState(() {
+      // Rebuild the form without its previous validation or dropdown state.
+      _formKey = GlobalKey<FormState>();
       _loadedDraftId = null;
       _nameController.clear();
       _descriptionController.clear();
@@ -184,27 +186,20 @@ class _Request extends State<Request> {
       selectedImageUrl = null;
       selectedImageUrl2 = null;
     });
-    _formKey.currentState?.reset();
   }
 
   // Function to save the form as a draft
   Future<void> _saveDraft() async {
     // String variable for the title with spaces trimmed
     final title = _nameController.text.trim();
-    final description = _descriptionController.text.trim();
-
-    // Prevent saving an empty draft
-    if (title.isEmpty &&
-        description.isEmpty &&
-        _selectedCategory == null &&
-        _selectedSubcategory == null &&
-        _selectedLocation == null &&
-        selectedImage == null) {
+    if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Cannot save an empty draft.')),
+        const SnackBar(content: Text('Enter a title before saving a draft.')),
       );
       return;
     }
+
+    final description = _descriptionController.text.trim();
 
     // RequestDraft variable for the draft made from the form
     final draft = RequestDraft(
@@ -220,12 +215,10 @@ class _Request extends State<Request> {
     );
 
     await DraftStorage.save(draft);
-
-    // Clear form after saving draft
-    _clearForm();
-
-    // Show the saved message if the form is open
     if (!mounted) return;
+
+    // Clear the form after saving the draft.
+    _clearForm();
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Draft saved.')));
   }
@@ -466,9 +459,8 @@ class _Request extends State<Request> {
       await ProductService.updateProduct(productId, {'is_found': true});
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Item marked as found.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Item marked as found.')));
       Navigator.pop(context, true);
     } catch (error) {
       if (!mounted) return;

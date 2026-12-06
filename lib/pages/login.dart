@@ -20,6 +20,12 @@ final authLinkButtonStyle = TextButton.styleFrom(
   textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
 );
 
+// Function to keep authentication messages in light mode
+SnackBar authSnackBar(String message) => SnackBar(
+  backgroundColor: Colors.white,
+  content: Text(message, style: const TextStyle(color: Color(0xFF26384C))),
+);
+
 // Class that shows a shared login text field
 class AuthField extends StatelessWidget {
   const AuthField({
@@ -143,9 +149,8 @@ class _LoginPageState extends State<LoginPage> {
 
     // Require both values before asking Supabase to sign in
     if (username.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter your username and password')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(authSnackBar('Enter your username and password'));
       return;
     }
 
@@ -169,14 +174,12 @@ class _LoginPageState extends State<LoginPage> {
       );
     } on AuthException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(UserService.friendlyAuthError(error))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(authSnackBar(UserService.friendlyAuthError(error)));
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(UserService.friendlyAuthError(error))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(authSnackBar(UserService.friendlyAuthError(error)));
     }
   }
 
