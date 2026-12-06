@@ -7,8 +7,9 @@ import 'package:lost_and_found/widgets/app_image.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
 
-// Display full item details
+// Class that displays full item details
 class ProductPage extends StatefulWidget {
+  // Product variable for the post shown on this page
   final Product product;
 
   const ProductPage({super.key, required this.product});
@@ -18,26 +19,32 @@ class ProductPage extends StatefulWidget {
 }
 
 class _ProductPageState extends State<ProductPage> {
-  // Current image index
+  // Integer variable for the current photo number
   int _activePageIndex = 0;
 
+  // Function to open a chat with the post owner
   Future<void> _messageOwner() async {
+    // UserProfile variable for the user viewing the post
     final currentUser = UserService.currentUser;
     final ownerId = widget.product.userId;
     final productId = widget.product.id;
 
+    // Ask the user to sign in before starting a chat
     if (currentUser == null) {
+      // Ask the user to sign in if the page is open
       if (!mounted) return;
       Navigator.pop(context);
       Navigator.pushNamed(context, AppRoutes.login);
       return;
     }
 
+    // Stop if the owner Id or post Id is missing
     if (ownerId == null || productId == null) {
       _showMessage('This product does not have an owner yet.');
       return;
     }
 
+    // Stop the user from starting a chat with themselves
     if (ownerId == currentUser.id) {
       _showMessage('You cannot message yourself.');
       return;
@@ -62,7 +69,7 @@ class _ProductPageState extends State<ProductPage> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  // Opens the built-in PhotoView gallery.
+  // Function to open the built-in PhotoView gallery
   void _openFullscreenViewer(
     BuildContext context,
     List<String> imageUrls,
@@ -72,13 +79,17 @@ class _ProductPageState extends State<ProductPage> {
       context: context,
       barrierColor: Colors.black,
       builder: (context) {
+        // Integer variable for the active photo in fullscreen
         int currentIndex = initialIndex;
+        // PageController variable for swiping through fullscreen photos
         final pageController = PageController(initialPage: initialIndex);
 
         return StatefulBuilder(
           builder: (context, setDialogState) {
+            // Scaffold widget for the fullscreen photo gallery
             return Scaffold(
               backgroundColor: Colors.black,
+              // AppBar widget for the photo counter and close button
               appBar: AppBar(
                 backgroundColor: Colors.black,
                 foregroundColor: Colors.white,
@@ -92,11 +103,13 @@ class _ProductPageState extends State<ProductPage> {
                 centerTitle: true,
                 leading: IconButton(
                   icon: const Icon(Icons.close, color: Colors.white),
+                  // Close the fullscreen viewer from the top bar
                   onPressed: () => Navigator.pop(context),
                 ),
               ),
               body: Stack(
                 children: [
+                  // Gallery widget for swiping and zooming through photos
                   PhotoViewGallery.builder(
                     pageController: pageController,
                     itemCount: imageUrls.length,
@@ -104,12 +117,14 @@ class _ProductPageState extends State<ProductPage> {
                       color: Colors.black,
                     ),
                     scrollPhysics: const BouncingScrollPhysics(),
+                    // Update the photo number when the user swipes
                     onPageChanged: (index) {
                       setDialogState(() {
                         currentIndex = index;
                       });
                     },
                     builder: (context, index) {
+                      // String variable for the current fullscreen photo link
                       final url = imageUrls[index];
                       return PhotoViewGalleryPageOptions(
                         imageProvider: AppImage.providerFor(url),
@@ -127,42 +142,57 @@ class _ProductPageState extends State<ProductPage> {
     );
   }
 
+  // Function to show the photos and post details
   @override
   Widget build(BuildContext context) {
+    // List variable for all photo links on the post
     final imageUrls = widget.product.imageUrls;
 
+    // Scaffold widget for the post details screen
     return Scaffold(
+      // SafeArea widget to keep the details clear of system bars
       body: SafeArea(
+        // Scroll view for the photos and item details
         child: SingleChildScrollView(
+          // Column widget to put the photos above the item details
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
+            // Stretch each section across the details page
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
+                // Set the height of the photo section
                 height: 280,
+                // ClipRRect widget to round the top corners of the gallery
                 child: ClipRRect(
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(24),
                   ),
+                  // Stack widget to place the title and buttons over the photos
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
+                      // PageView widget to swipe through the post photos
                       PageView.builder(
                         itemCount: imageUrls.length,
+                        // Update the counter when the user swipes the small gallery
                         onPageChanged: (index) {
                           setState(() {
                             _activePageIndex = index;
                           });
                         },
                         itemBuilder: (context, index) {
+                          // String variable for the current photo link
                           final url = imageUrls[index];
                           return GestureDetector(
+                            // Open the fullscreen viewer at the tapped photo
                             onTap: () => _openFullscreenViewer(
                               context,
                               imageUrls,
                               index,
                             ),
+                            // Stack widget to darken the photo behind the title
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
@@ -194,22 +224,26 @@ class _ProductPageState extends State<ProductPage> {
                           style: IconButton.styleFrom(
                             backgroundColor: Colors.black38,
                           ),
+                          // Return to the previous screen from the close button
                           onPressed: () => Navigator.pop(context),
                         ),
                       ),
 
                       // Image Page Counter Badge
+                      // Show the counter if there is more than one photo
                       if (imageUrls.length > 1)
                         Positioned(
                           top: 12,
                           left: 12,
                           child: Container(
+                            // Space inside the photo counter badge
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
                               color: Colors.black54,
+                              // Round the corners of the counter badge
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
@@ -246,7 +280,9 @@ class _ProductPageState extends State<ProductPage> {
 
               // Product information
               Padding(
+                // Space around the item details
                 padding: const EdgeInsets.all(20),
+                // Column widget to stack the item details and message button
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -254,6 +290,7 @@ class _ProductPageState extends State<ProductPage> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(
+                          // Row widget to put the account icon beside the username
                           child: Row(
                             children: [
                               const Icon(
@@ -261,6 +298,7 @@ class _ProductPageState extends State<ProductPage> {
                                 size: 20,
                               ),
                               const SizedBox(width: 6),
+                              // Let the username shrink if it is too long for one line
                               Flexible(
                                 child: Text(
                                   widget.product.username,
@@ -277,11 +315,14 @@ class _ProductPageState extends State<ProductPage> {
                         ),
                       ],
                     ),
+                    // Divider widget to separate the owner from the location
                     const Divider(height: 24),
+                    // Row widget for the location pin and location text
                     Row(
                       children: [
                         const Icon(Icons.location_on_outlined, size: 20),
                         const SizedBox(width: 6),
+                        // Give the location text the space left after the pin
                         Expanded(
                           child: Text(
                             widget.product.location,
@@ -293,10 +334,12 @@ class _ProductPageState extends State<ProductPage> {
                       ],
                     ),
                     const Divider(height: 24),
+                    // Row widget for the category icon and text
                     Row(
                       children: [
                         const Icon(Icons.category_outlined, size: 20),
                         const SizedBox(width: 6),
+                        // Give the category text the space left after the icon
                         Expanded(
                           child: Text(
                             "${widget.product.category}: ${widget.product.subcategory}",
@@ -310,12 +353,16 @@ class _ProductPageState extends State<ProductPage> {
                     const Divider(height: 24),
                     Container(
                       width: double.infinity,
+                      // Space inside the description box
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         border: Border.all(color: Colors.grey.shade300),
+                        // Round the corners of the description box
                         borderRadius: BorderRadius.circular(12),
                       ),
+                      // Column widget to put the heading above the description
                       child: Column(
+                        // Line up the description heading and text on the left
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
@@ -333,10 +380,13 @@ class _ProductPageState extends State<ProductPage> {
                         ],
                       ),
                     ),
+                    // Space between the description and the message button
                     const SizedBox(height: 16),
+                    // SizedBox widget to make the message button fill the row
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
+                        // Start a chat with the owner from the post details
                         onPressed: _messageOwner,
                         icon: const Icon(Icons.chat_bubble_outline),
                         label: const Text('Message Owner'),

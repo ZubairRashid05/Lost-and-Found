@@ -1,16 +1,20 @@
 import 'package:lost_and_found/model/conversation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+// Class that reads and writes chats and messages in Supabase
 class ConversationService {
   static final _supabase = Supabase.instance.client;
 
+  // Function to find or create a chat for the post
   static Future<String> getOrCreate({
     required String currentUserId,
     required String otherUserId,
     String? productId,
   }) async {
+    // List variable for the two user Ids in order
     final participantIds = [currentUserId, otherUserId]..sort();
 
+    // Look for a matching chat if there is a post
     if (productId != null) {
       final existing = await _supabase
           .from('conversations')
@@ -20,10 +24,12 @@ class ConversationService {
           .eq('user_two', participantIds[1])
           .maybeSingle();
 
+      // String variable for the Id of a matching chat
       final existingId = existing?['id'] as String?;
       if (existingId != null) return existingId;
     }
 
+    // Map variable for the new chat returned by Supabase
     final created = await _supabase
         .from('conversations')
         .insert({
@@ -37,10 +43,12 @@ class ConversationService {
     return created['id'] as String;
   }
 
+  // Function to load the inbox chats
   static Future<List<Conversation>> getForUser({
     required String userId,
     String? adminUserId,
   }) async {
+    // List variable for chat rows for this user
     final rows = await _supabase
         .from('conversations')
         .select(
@@ -49,6 +57,7 @@ class ConversationService {
         )
         .or('user_one.eq.$userId,user_two.eq.$userId');
 
+    // List variable for the chats made from those rows
     final conversations = rows
         .map<Conversation>(
           (row) => Conversation(
@@ -63,34 +72,44 @@ class ConversationService {
         )
         .toList();
 
+    // Skip the related queries when the user has no chats
     if (conversations.isEmpty) return conversations;
 
+    // List variable for post Ids for looking up titles
     final productIds = conversations
         .map((conversation) => conversation.productId)
         .whereType<String>()
         .toSet()
         .toList();
+    // Map variable for post titles by post Id
     final productNames = <String, String>{};
+    // Look up post titles only if there are post Ids
     if (productIds.isNotEmpty) {
       final products = await _supabase
           .from('products')
           .select('id, name')
           .inFilter('id', productIds);
+      // Save the title for each post
       for (final product in products) {
         productNames[product['id'] as String] =
             product['name'] as String? ?? 'Unnamed item';
       }
     }
 
+    // List variable for chat Ids for loading messages
     final conversationIds = conversations
         .map((conversation) => conversation.id)
         .toList();
+    // Map variable for the first message in each chat
     final firstMessages = <String, Map<String, dynamic>>{};
     final latestMessageTimes = <String, DateTime>{};
+    // Map variable for the latest reply time for each chat
     final latestIncomingTimes = <String, DateTime>{};
+    // Set variable for chats with an admin message
     final adminMessageConversations = <String>{};
 
     const pageSize = 500;
+    // Read messages in batches, starting with the oldest
     for (var offset = 0; ; offset += pageSize) {
       final messages = await _supabase
           .from('messages')
@@ -99,26 +118,34 @@ class ConversationService {
           .order('created_at', ascending: true)
           .order('id', ascending: true)
           .range(offset, offset + pageSize - 1);
+      // Read the chat Id, sender, and time for each message
       for (final message in messages) {
         final conversationId = message['conversation_id'] as String;
         final senderId = message['sender_id'] as String;
         final createdAt = DateTime.parse(message['created_at'] as String);
+        // Keep the first message and update the latest time
         firstMessages.putIfAbsent(conversationId, () => message);
         latestMessageTimes[conversationId] = createdAt;
+        // Update the reply time only for messages from someone else
         if (senderId != userId) latestIncomingTimes[conversationId] = createdAt;
+        // Flag chats that contain a message from the admin
         if (senderId == adminUserId) {
           adminMessageConversations.add(conversationId);
         }
       }
+      // Stop when a page has fewer rows than requested
       if (messages.length < pageSize) break;
     }
 
+    // List variable for the first sender Ids
     final senderIds = firstMessages.values
         .map((message) => message['sender_id'] as String?)
         .whereType<String>()
         .toSet()
         .toList();
+    // Map variable for sender names by user Id
     final senderNames = <String, String>{};
+    // Skip the lookup if there are no senders
     if (senderIds.isNotEmpty) {
       final senders = await _supabase
           .from('users')
@@ -130,7 +157,9 @@ class ConversationService {
       }
     }
 
+    // Add the post and message details, then sort the chats
     return conversations.map((conversation) {
+      // Map variable for the chat's first message
       final firstMessage = firstMessages[conversation.id];
       final senderId = firstMessage?['sender_id'] as String?;
       return Conversation(
@@ -160,6 +189,7 @@ class ConversationService {
     }).toList()..sort(Conversation.compareByLatestMessage);
   }
 
+  // Function to delete the chat and check it was removed
   static Future<void> deleteConversation(String conversationId) async {
     final deletedRows = await _supabase
         .from('conversations')
@@ -167,6 +197,7 @@ class ConversationService {
         .eq('id', conversationId)
         .select('id');
 
+    // Report an error if the delete returned no matching row
     if (deletedRows.isEmpty) {
       throw StateError(
         'The conversation was not deleted. Check the conversations DELETE policy.',
@@ -174,6 +205,7 @@ class ConversationService {
     }
   }
 
+  // Function to add a message with an optional photo
   static Future<void> sendMessage({
     required String conversationId,
     required String senderId,
@@ -187,6 +219,7 @@ class ConversationService {
       'image_url': imageUrl,
     });
 
+    // Refresh the conversation update time after sending the message
     await _supabase
         .from('conversations')
         .update({'updated_at': DateTime.now().toIso8601String()})

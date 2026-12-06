@@ -13,23 +13,30 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:lost_and_found/services/user_service.dart';
 import 'package:lost_and_found/services/product_service.dart';
 
-// Prepare uploads off the UI isolate, including images restored from drafts.
+// Function to prepare post photos in the background
 ({Uint8List bytes, String extension, String contentType})? _preparePostPhoto(
   Uint8List original,
 ) {
+  // Integer variable for the longest allowed photo side in pixels
   const maxEdge = 1200;
+  // Image variable for the photo read from the file
   final photo.Image? decoded;
   try {
     decoded = photo.decodeImage(original);
   } catch (_) {
-    // Some unsupported or malformed files cause the decoder to throw.
+    // Some unsupported or malformed files cause the decoder to throw
     return null;
   }
+  // Use the original file if the image cannot be read or has multiple frames
   if (decoded == null || decoded.numFrames > 1) return null;
 
+  // Image variable for the photo turned the right way
   var image = photo.bakeOrientation(decoded);
+  // Boolean variable for whether the photo is too big
   final needsResize = image.width > maxEdge || image.height > maxEdge;
+  // Resize only when one side is over the limit
   if (needsResize) {
+    // Double variable for how much to shrink the photo
     final scale = maxEdge / math.max(image.width, image.height);
     image = photo.copyResize(
       image,
@@ -39,11 +46,13 @@ import 'package:lost_and_found/services/product_service.dart';
     );
   }
 
-  // Preserve transparency in PNGs and screenshots.
+  // Boolean variable for whether the photo has transparent parts
   final hasAlpha = image.hasAlpha;
+  // Uint8List variable for the PNG or JPEG file contents
   final bytes = hasAlpha
       ? photo.encodePng(image)
       : photo.encodeJpg(image, quality: 80);
+  // Keep a small photo as is if compression does not help
   if (!needsResize && bytes.length >= original.length) return null;
 
   return (
@@ -53,8 +62,9 @@ import 'package:lost_and_found/services/product_service.dart';
   );
 }
 
-// Form screen allowing users to create posts
+// Class that shows the post form
 class Request extends StatefulWidget {
+  // Product variable for the post being edited
   final Product? productToEdit;
 
   const Request({super.key, this.productToEdit});
@@ -64,24 +74,30 @@ class Request extends StatefulWidget {
 }
 
 class _Request extends State<Request> {
-  // Supabase backend database and storage client.
+  // SupabaseClient variable for the Supabase database and storage
   final supabase = Supabase.instance.client;
 
+  // TextEditingController variable for the item title field
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
 
+  // Boolean variable for whether a save or delete is running
   bool _isLoading = false;
+  // String variable for the selected category
   String? _selectedCategory;
   String? _selectedSubcategory;
   String? _selectedLocation;
+  // File variable for the first picked photo file
   File? selectedImage;
   File? selectedImage2;
+  // String variable for the first saved photo link
   String? selectedImageUrl;
   String? selectedImageUrl2;
 
+  // GlobalKey variable for checking the form before saving
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  // Categories map with item subcategories.
+  // Map variable for subcategories for each category
   final Map<String, List<String>> categories = {
     "Electronics": ["Phone", "Laptop", "Headphones", "Other"],
     "Clothing": ["Shirt", "Jacket", "Pants", "Shoes", "Other"],
@@ -97,7 +113,7 @@ class _Request extends State<Request> {
     "Other": ["Other"],
   };
 
-  // List of campus buildings and last known locations.
+  // List variable for the list of campus locations
   final List<String> locations = [
     'Library',
     'Business Building',
@@ -115,15 +131,19 @@ class _Request extends State<Request> {
     _loadProductForEditing();
   }
 
+  // Function to fill the form for editing
   void _loadProductForEditing() {
     final product = widget.productToEdit;
+    // Start with an empty form for a new post
     if (product == null) return;
 
     _nameController.text = product.name;
     _descriptionController.text = product.description;
+    // Restore selections that still exist in the form's dropdowns
     _selectedCategory = categories.containsKey(product.category)
         ? product.category
         : null;
+    // Keep the subcategory if it matches the category
     _selectedSubcategory =
         _selectedCategory != null &&
             categories[_selectedCategory]!.contains(product.subcategory)
@@ -133,9 +153,11 @@ class _Request extends State<Request> {
         ? product.location
         : null;
 
+    // List variable for the saved photo links
     final imageUrls = product.imageUrls
         .where((url) => url.trim().isNotEmpty)
         .toList();
+    // Fill the photo slots from saved links
     selectedImageUrl = imageUrls.isNotEmpty ? imageUrls[0] : null;
     selectedImageUrl2 = imageUrls.length > 1 ? imageUrls[1] : null;
   }
@@ -147,7 +169,7 @@ class _Request extends State<Request> {
     super.dispose();
   }
 
-  // Reset all form fields
+  // Function to clear the form
   void _clearForm() {
     setState(() {
       _nameController.clear();
@@ -163,8 +185,9 @@ class _Request extends State<Request> {
     _formKey.currentState?.reset();
   }
 
-  // Saves current unsubmitted inputs as a local draft onto local storage
+  // Function to save the form as a draft
   Future<void> _saveDraft() async {
+    // String variable for the title with spaces trimmed
     final title = _nameController.text.trim();
     final description = _descriptionController.text.trim();
 
@@ -181,6 +204,7 @@ class _Request extends State<Request> {
       return;
     }
 
+    // RequestDraft variable for the draft made from the form
     final draft = RequestDraft(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       title: title,
@@ -198,17 +222,19 @@ class _Request extends State<Request> {
     // Clear form after saving draft
     _clearForm();
 
+    // Show the saved message if the form is open
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Draft saved.')));
   }
 
-  // Opens the saved drafts page and restores selected draft fields
+  // Function to open and load a draft
   Future<void> _openDrafts() async {
     final draft = await Navigator.push<RequestDraft>(
       context,
       MaterialPageRoute(builder: (_) => const DraftPage()),
     );
+    // Stop if no draft was picked or the form closed
     if (draft == null || !mounted) return;
 
     setState(() {
@@ -228,17 +254,21 @@ class _Request extends State<Request> {
     });
   }
 
-  // Launches gallery picker to select a photo file.
+  // Function to pick a gallery photo
   Future<void> pickImage({bool isSecond = false}) async {
+    // ImagePicker variable for picking a gallery photo
     final ImagePicker picker = ImagePicker();
     final XFile? image = await picker.pickImage(source: ImageSource.gallery);
 
+    // Keep the current photos if the user cancels the picker
     if (image != null) {
       setState(() {
+        // Replace the second slot when its upload button was used
         if (isSecond) {
           selectedImage2 = File(image.path);
           selectedImageUrl2 = null;
         } else {
+          // Otherwise replace the photo in the first slot
           selectedImage = File(image.path);
           selectedImageUrl = null;
         }
@@ -246,18 +276,23 @@ class _Request extends State<Request> {
     }
   }
 
-  // Upload selected image to Supabase and returns its public URL.
+  // Function to upload a post photo and get its link
   Future<String> uploadImage(File image) async {
+    // Record variable for the smaller photo, if one was made
     final optimized = await compute(
       _preparePostPhoto,
       await image.readAsBytes(),
     );
+    // Integer variable for the timestamp in the upload name
     final stamp = DateTime.now().microsecondsSinceEpoch;
     final originalName = image.uri.pathSegments.last;
+    // StorageFileApi variable for the photo storage bucket
     final storage = supabase.storage.from('post_images');
     const cacheControl = '604800';
+    // String variable for the photo's upload path
     final String path;
 
+    // Upload the original if there is no smaller file
     if (optimized == null) {
       path = 'posts/${stamp}_$originalName';
       await storage.upload(
@@ -266,6 +301,7 @@ class _Request extends State<Request> {
         fileOptions: const FileOptions(cacheControl: cacheControl),
       );
     } else {
+      // Integer variable for where the file extension starts
       final extensionStart = originalName.lastIndexOf('.');
       final baseName = extensionStart > 0
           ? originalName.substring(0, extensionStart)
@@ -284,26 +320,32 @@ class _Request extends State<Request> {
     return storage.getPublicUrl(path);
   }
 
-  // Saves post to database
+  // Function to save a new post or update the post being edited
   Future<void> savePost() async {
-    // Upload images if they exist
+    // String variable for the first photo link
     String? image1Url;
+    // String variable for the second photo link
     String? image2Url;
 
+    // Upload the new photo for the first slot
     if (selectedImage != null) {
       image1Url = await uploadImage(selectedImage!);
     } else {
+      // Otherwise keep the existing URL for the first photo
       image1Url = selectedImageUrl;
     }
 
+    // Check the second slot for a new file as well
     if (selectedImage2 != null) {
       image2Url = await uploadImage(selectedImage2!);
     } else {
+      // Otherwise keep the existing URL for the second photo
       image2Url = selectedImageUrl2;
     }
 
-    // Insert all post details into Supabase
+    // String variable for the signed-in user's Id
     final userId = UserService.currentUser?.id;
+    // Map variable for the post fields sent to Supabase
     final Map<String, dynamic> postData = {
       'name': _nameController.text.trim(),
       'description': _descriptionController.text.trim(),
@@ -313,19 +355,23 @@ class _Request extends State<Request> {
       'image1_url': image1Url,
       'image2_url': image2Url,
     };
+    // Set the owner when creating a new post
     if (widget.productToEdit == null && userId != null) {
       postData['user_id'] = userId;
     }
 
+    // Update the existing row if its ID is available
     if (widget.productToEdit != null && widget.productToEdit!.id != null) {
       await ProductService.updateProduct(widget.productToEdit!.id!, postData);
     } else {
+      // Otherwise insert a new post using the form values
       await ProductService.createProduct(postData);
     }
   }
 
-  // Validates form inputs, uploads photos, publishes post, and clears inputs.
+  // Function to check and save the form
   Future<void> _submit() async {
+    // Fix missing or short fields before uploading
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -338,6 +384,7 @@ class _Request extends State<Request> {
     try {
       await savePost();
 
+      // Stop if the form closed during saving
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -349,9 +396,11 @@ class _Request extends State<Request> {
         ),
       );
 
+      // Clear the form after publishing a new post
       if (widget.productToEdit == null) {
         _clearForm();
       } else {
+        // Go back and tell the last page to reload
         Navigator.pop(context, true);
       }
     } catch (error) {
@@ -359,6 +408,7 @@ class _Request extends State<Request> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('Error saving post: $error')));
     } finally {
+      // Turn the buttons back on if the form is open
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -367,10 +417,13 @@ class _Request extends State<Request> {
     }
   }
 
+  // Function to confirm and delete a post
   Future<void> _deletePost() async {
     final product = widget.productToEdit;
+    // Confirm deletion only if the post has an Id
     if (product?.id == null) return;
 
+    // Boolean variable for whether the user confirmed deletion
     final shouldDelete = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -380,10 +433,12 @@ class _Request extends State<Request> {
         ),
         actions: [
           TextButton(
+            // Close the dialog without deleting the post
             onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           FilledButton(
+            // Return yes so the form can delete the post
             onPressed: () => Navigator.pop(dialogContext, true),
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             child: const Text('Delete'),
@@ -392,11 +447,13 @@ class _Request extends State<Request> {
       ),
     );
 
+    // Stop if the user cancels or the form closes
     if (shouldDelete != true || !mounted) return;
 
     setState(() => _isLoading = true);
     try {
       await ProductService.deleteProduct(product!.id!);
+      // Go back if the form is still open
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Post deleted successfully.')),
@@ -412,25 +469,32 @@ class _Request extends State<Request> {
     }
   }
 
+  // Function to show the post form and photos
   @override
   Widget build(BuildContext context) {
+    // Scaffold widget for the create or edit screen
     return Scaffold(
+      // AppBar widget for the page title and post actions
       appBar: AppBar(
         title: Text(widget.productToEdit == null ? "Create" : "Edit"),
         actions: [
+          // Show Delete for edits and draft buttons for new posts
           if (widget.productToEdit != null)
             IconButton(
+              // Disable Delete while the form is busy
               onPressed: _isLoading ? null : _deletePost,
               tooltip: 'Delete post',
               icon: const Icon(Icons.delete_outline, color: Colors.red),
             ),
           if (widget.productToEdit == null) ...[
             TextButton.icon(
+              // Save what is entered without publishing
               onPressed: _saveDraft,
               icon: const Icon(Icons.save_outlined),
               label: const Text('Save draft'),
             ),
             TextButton.icon(
+              // Open the list of saved drafts
               onPressed: _openDrafts,
               icon: const Icon(Icons.drafts_sharp),
               label: const Text('Open drafts'),
@@ -438,23 +502,32 @@ class _Request extends State<Request> {
           ],
         ],
       ),
+      // Scroll view so the whole form fits on a small screen
       body: SingleChildScrollView(
+        // Space above the form and along both sides
         padding: const EdgeInsets.only(left: 20, right: 20, top: 12),
+        // Form widget to check the fields before saving
         child: Form(
           key: _formKey,
+          // SafeArea widget to keep the form clear of system bars
           child: SafeArea(
+            // Column widget to stack the form fields
             child: Column(
+              // Line up the fields along the left edge
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Title Field
                 const Padding(
+                  // Space between the title label and field
                   padding: EdgeInsets.only(bottom: 10),
                   child: Text("Title", style: TextStyle(fontSize: 18)),
                 ),
                 Padding(
+                  // Space below the title field
                   padding: const EdgeInsets.only(bottom: 10),
                   child: TextFormField(
                     controller: _nameController,
+                    // Show a title hint, an icon, and a rounded outline
                     decoration: const InputDecoration(
                       hintText: "What would you like to call this post?",
                       prefixIcon: Icon(Icons.title),
@@ -463,24 +536,29 @@ class _Request extends State<Request> {
                       ),
                     ),
                     validator: (value) {
+                      // Require a title with at least three characters
                       if (value == null || value.isEmpty || value.length < 3) {
                         return 'Please enter a title of at least 3 characters';
                       }
                       return null;
                     },
+                    // Stop the title at 30 characters
                     maxLength: 30,
                   ),
                 ),
 
                 // Description Field
                 const Padding(
+                  // Space between the description label and field
                   padding: EdgeInsets.only(bottom: 10),
                   child: Text("Description", style: TextStyle(fontSize: 18)),
                 ),
                 Padding(
+                  // Space below the description field
                   padding: const EdgeInsets.only(bottom: 10),
                   child: TextFormField(
                     controller: _descriptionController,
+                    // Let the description take more than one line
                     keyboardType: TextInputType.multiline,
                     decoration: const InputDecoration(
                       hintText: "Describe what you're looking for...",
@@ -491,6 +569,7 @@ class _Request extends State<Request> {
                     maxLines: 3,
                     maxLength: 500,
                     validator: (value) {
+                      // Require a description with at least five characters
                       if (value == null || value.isEmpty || value.length < 5) {
                         return 'Please be more descriptive';
                       }
@@ -501,6 +580,7 @@ class _Request extends State<Request> {
 
                 // Category & Subcategory
                 const Padding(
+                  // Space below the category label
                   padding: EdgeInsets.only(bottom: 10),
                   child: Text(
                     "Category & Subcategory",
@@ -508,14 +588,18 @@ class _Request extends State<Request> {
                   ),
                 ),
                 Padding(
+                  // Space below the dropdowns
                   padding: const EdgeInsets.only(bottom: 10),
+                  // Row widget to put the category dropdowns side by side
                   child: Row(
                     children: [
+                      // Expanded widget to give the first dropdown its share of the row
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           key: ValueKey('category-${_selectedCategory ?? ''}'),
                           isExpanded: true,
                           initialValue: _selectedCategory,
+                          // Show a rounded dropdown with a category icon
                           decoration: const InputDecoration(
                             hintText: "Select a category",
                             prefixIcon: Icon(Icons.category),
@@ -532,25 +616,31 @@ class _Request extends State<Request> {
                             );
                           }).toList(),
                           validator: (value) {
+                            // Ask the user to choose a category before saving
                             if (value == null) {
                               return 'Please select a category';
                             }
                             return null;
                           },
+                          // Save the category and reset the subcategory
                           onChanged: (String? value) {
                             setState(() {
                               _selectedCategory = value;
+                              // Clear the old subcategory when the main category changes
                               _selectedSubcategory = null;
                             });
                             _formKey.currentState?.validate();
                           },
                         ),
                       ),
+                      // Space between the category dropdowns
                       const SizedBox(width: 10),
+                      // Expanded widget to give the second dropdown the same room
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           key: ValueKey(_selectedCategory),
                           isExpanded: true,
+                          // Give the subcategory its own hint and outline
                           decoration: const InputDecoration(
                             hintText: "Select a subcategory",
                             border: OutlineInputBorder(
@@ -572,11 +662,14 @@ class _Request extends State<Request> {
                             );
                           }).toList(),
                           validator: (value) {
+                            // Require a subcategory for the selected category
                             if (value == null) {
                               return 'Please select a subcategory';
                             }
                             return null;
                           },
+                          // Keep this dropdown disabled until a main category is selected
+                          // Enable the subcategory dropdown only after choosing a category
                           onChanged: _selectedCategory == null
                               ? null
                               : (value) {
@@ -592,6 +685,7 @@ class _Request extends State<Request> {
 
                 // Location Selection
                 const Padding(
+                  // Space below the location label
                   padding: EdgeInsets.only(bottom: 10),
                   child: Text(
                     "Last Known Location",
@@ -599,10 +693,12 @@ class _Request extends State<Request> {
                   ),
                 ),
                 Padding(
+                  // Space below the location dropdown
                   padding: const EdgeInsets.only(bottom: 10),
                   child: DropdownButtonFormField<String>(
                     key: ValueKey('location-${_selectedLocation ?? ''}'),
                     initialValue: _selectedLocation ?? '',
+                    // Add a location pin inside the location dropdown
                     decoration: const InputDecoration(
                       hintText: "Location",
                       prefixIcon: Icon(Icons.location_on_rounded),
@@ -622,6 +718,7 @@ class _Request extends State<Request> {
                         );
                       }),
                     ],
+                    // Save no location if the user clears the choice
                     onChanged: (String? newValue) {
                       setState(() {
                         _selectedLocation = newValue == null || newValue.isEmpty
@@ -634,23 +731,30 @@ class _Request extends State<Request> {
 
                 // Photos row
                 const Padding(
+                  // Space between the upload label and the photo boxes
                   padding: EdgeInsets.only(bottom: 10),
                   child: Text("Upload Image", style: TextStyle(fontSize: 18)),
                 ),
+                // Row widget to put both photo slots side by side
                 Row(
                   children: [
                     // First Image
                     Expanded(
+                      // Show the upload button if there is no first photo
                       child: selectedImage == null && selectedImageUrl == null
                           ? InkWell(
+                              // Open the gallery to choose the first photo
                               onTap: () => pickImage(isSecond: false),
+                              // Container widget for the first photo upload box
                               child: Container(
                                 height: 150,
                                 decoration: BoxDecoration(
                                   border: Border.all(color: Colors.grey),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
+                                // Column widget to put the upload icon above its label
                                 child: const Column(
+                                  // Center the upload icon and text in the box
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Icon(
@@ -676,6 +780,7 @@ class _Request extends State<Request> {
                                     border: Border.all(color: Colors.grey),
                                     borderRadius: BorderRadius.circular(10),
                                   ),
+                                  // ClipRRect widget to round the first photo's corners
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(10),
                                     child: AppImage(
@@ -686,6 +791,7 @@ class _Request extends State<Request> {
                                     ),
                                   ),
                                 ),
+                                // Positioned widget to put the remove button over the first photo
                                 Positioned(
                                   top: 6,
                                   right: 6,
@@ -693,12 +799,14 @@ class _Request extends State<Request> {
                                     backgroundColor: Colors.black54,
                                     radius: 16,
                                     child: IconButton(
+                                      // Remove the extra space inside the first photo's remove button
                                       padding: EdgeInsets.zero,
                                       icon: const Icon(
                                         Icons.close,
                                         size: 16,
                                         color: Colors.white,
                                       ),
+                                      // Clear both the local file and saved link for the first photo
                                       onPressed: () {
                                         setState(() {
                                           selectedImage = null;
@@ -711,10 +819,12 @@ class _Request extends State<Request> {
                               ],
                             ),
                     ),
+                    // Space between the two photo slots
                     const SizedBox(width: 10),
 
                     // Second Image
                     Expanded(
+                      // Show the new or saved second photo
                       child: selectedImage2 != null || selectedImageUrl2 != null
                           ? Stack(
                               children: [
@@ -725,6 +835,7 @@ class _Request extends State<Request> {
                                     border: Border.all(color: Colors.grey),
                                     borderRadius: BorderRadius.circular(10),
                                   ),
+                                  // ClipRRect widget to round the second photo's corners
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(10),
                                     child: AppImage(
@@ -735,6 +846,7 @@ class _Request extends State<Request> {
                                     ),
                                   ),
                                 ),
+                                // Positioned widget to put the remove button over the second photo
                                 Positioned(
                                   top: 6,
                                   right: 6,
@@ -742,12 +854,14 @@ class _Request extends State<Request> {
                                     backgroundColor: Colors.black54,
                                     radius: 16,
                                     child: IconButton(
+                                      // Remove the extra space inside the second photo's remove button
                                       padding: EdgeInsets.zero,
                                       icon: const Icon(
                                         Icons.close,
                                         size: 16,
                                         color: Colors.white,
                                       ),
+                                      // Clear both the local file and saved link for the second photo
                                       onPressed: () {
                                         setState(() {
                                           selectedImage2 = null;
@@ -760,17 +874,20 @@ class _Request extends State<Request> {
                               ],
                             )
                           : InkWell(
+                              // Only let the user pick a second photo after adding the first
                               onTap:
                                   selectedImage != null ||
                                       selectedImageUrl != null
                                   ? () => pickImage(isSecond: true)
                                   : null,
+                              // Fade the second upload box until the first photo is picked
                               child: Opacity(
                                 opacity:
                                     selectedImage != null ||
                                         selectedImageUrl != null
                                     ? 1.0
                                     : 0.4,
+                                // Container widget for the second photo upload box
                                 child: Container(
                                   height: 150,
                                   decoration: BoxDecoration(
@@ -778,6 +895,7 @@ class _Request extends State<Request> {
                                     borderRadius: BorderRadius.circular(10),
                                   ),
                                   child: const Column(
+                                    // Center the upload prompt in the second photo box
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
                                       Icon(
@@ -801,15 +919,19 @@ class _Request extends State<Request> {
 
                 // Post Submit Button
                 Padding(
+                  // Space above and below the publish button
                   padding: const EdgeInsets.only(bottom: 10, top: 19),
+                  // Container widget to center the publish button
                   child: Container(
                     alignment: Alignment.center,
                     child: ElevatedButton(
+                      // Disable the submit button while a request is running
                       onPressed: _isLoading ? null : _submit,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.redAccent,
                       ),
                       child: _isLoading
+                          // SizedBox widget for a small spinner inside the button
                           ? const SizedBox(
                               height: 20,
                               width: 20,
