@@ -116,12 +116,14 @@ class _ManagePostsPageState extends State<ManagePostsPage> {
 
   // Function to ask for confirmation and delete the chosen post
   Future<void> _deleteProduct(Product product) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final confirmed = await showAppConfirmationDialog(
       context: context,
       title: 'Delete post?',
       message: 'Delete "${product.name}" permanently?',
       confirmLabel: 'Delete',
-      confirmColor: Colors.red,
+      confirmColor: isDark ? Colors.red.shade700 : Colors.red,
+      confirmForegroundColor: isDark ? Colors.white : null,
     );
 
     // Stop if cancelled or the post Id is missing
@@ -378,7 +380,7 @@ class _ManagePostsPageState extends State<ManagePostsPage> {
                                       foregroundColor:
                                           Theme.of(context).brightness ==
                                               Brightness.dark
-                                          ? Colors.white
+                                          ? Colors.red.shade400
                                           : Colors.red,
                                     ),
                                     icon: const Icon(Icons.delete_outline),

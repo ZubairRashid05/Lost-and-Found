@@ -16,6 +16,7 @@ final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.light);
 
 // GlobalKey variable for opening chats from notifications
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+final _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
 // Function to start the app
 Future<void> main() async {
@@ -31,6 +32,15 @@ Future<void> main() async {
   // Initialize local system notifications
   await initNotifications();
   ChatNotificationService.start();
+
+  UserService.authChanges.listen((state) {
+    if (state.event != AuthChangeEvent.signedOut) return;
+
+    _scaffoldMessengerKey.currentState
+      ?..clearSnackBars()
+      ..removeCurrentSnackBar();
+    themeNotifier.value = ThemeMode.light;
+  }, onError: (Object error) => debugPrint('Auth state error: $error'));
 
   // Setup preferred orientations and launch application
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp])
@@ -52,6 +62,7 @@ class MyApp extends StatelessWidget {
           title: 'Lost and Found',
           // Share the navigator with the notification tap handler
           navigatorKey: navigatorKey,
+          scaffoldMessengerKey: _scaffoldMessengerKey,
           debugShowCheckedModeBanner: false,
           themeMode: currentMode,
           // Light Mode Theme

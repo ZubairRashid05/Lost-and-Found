@@ -112,6 +112,7 @@ Future<bool> showAppConfirmationDialog({
   required String message,
   required String confirmLabel,
   Color? confirmColor,
+  Color? confirmForegroundColor,
 }) async {
   return await showDialog<bool>(
         context: context,
@@ -128,9 +129,10 @@ Future<bool> showAppConfirmationDialog({
             FilledButton(
               // Close the dialog and return true on confirmation
               onPressed: () => Navigator.pop(dialogContext, true),
-              style: confirmColor == null
-                  ? null
-                  : FilledButton.styleFrom(backgroundColor: confirmColor),
+              style: FilledButton.styleFrom(
+                backgroundColor: confirmColor,
+                foregroundColor: confirmForegroundColor,
+              ),
               child: Text(confirmLabel),
             ),
           ],

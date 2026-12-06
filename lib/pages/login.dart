@@ -20,11 +20,7 @@ final authLinkButtonStyle = TextButton.styleFrom(
   textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
 );
 
-// Function to keep authentication messages in light mode
-SnackBar authSnackBar(String message) => SnackBar(
-  backgroundColor: Colors.white,
-  content: Text(message, style: const TextStyle(color: Color(0xFF26384C))),
-);
+SnackBar authSnackBar(String message) => SnackBar(content: Text(message));
 
 // Class that shows a shared login text field
 class AuthField extends StatelessWidget {
